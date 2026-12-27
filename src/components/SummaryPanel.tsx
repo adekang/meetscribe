@@ -4,6 +4,10 @@ import { SUMMARY_TEMPLATES } from '../shared/defaults';
 import type { MeetingRecord } from '../shared/types';
 import { MarkdownView } from './MarkdownView';
 
+const summaryCard = 'summary-card min-w-0 rounded-xl border bg-card p-3 shadow-sm @[337px]:p-3.5';
+const summaryHeader =
+  'summary-card-head mb-2.5 flex items-start justify-between gap-2 border-b border-line pb-2.5';
+
 interface SummaryPanelProps {
   meeting: MeetingRecord | null;
   selectedTemplateId: string;
@@ -47,10 +51,14 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
     setConfirmDeleteId(null);
   }, [meeting?.id]);
 
-  // Smooth auto-scroll while streaming summary tokens
+  // Follow streaming text without animating when reduced motion is requested.
   useEffect(() => {
     if (isGenerating && streamingText) {
-      streamEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      streamEndRef.current?.scrollIntoView({
+        behavior: reduceMotion ? 'instant' : 'smooth',
+        block: 'end',
+      });
     }
   }, [isGenerating, streamingText]);
 
@@ -88,12 +96,17 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
   return (
     <>
       {/* Template Pills */}
-      <div className="summary-controls">
-        <div className="template-chips">
-          {templateOptions.map((tpl) => (
+      <div className="summary-controls flex shrink-0 flex-col gap-3.5 border-b border-line px-2.5 py-4 @[337px]:px-4">
+        <div
+          className={`template-chips grid gap-1.5 ${hasCustomPrompt ? 'grid-cols-6 @[374px]:grid-cols-5' : 'grid-cols-4'}`}
+          role="group"
+          aria-label="纪要模板"
+        >
+          {templateOptions.map((tpl, index) => (
             <button
               key={tpl.id}
-              className={`tpl-chip ${selectedTemplateId === tpl.id ? 'active' : ''}`}
+              aria-pressed={selectedTemplateId === tpl.id}
+              className={`tpl-chip rounded-lg border border-line bg-card px-0.5 py-2 text-xs whitespace-nowrap text-secondary hover:border-line-strong hover:text-fg aria-pressed:border-brand-border aria-pressed:bg-brand-soft aria-pressed:font-semibold aria-pressed:text-brand-fg @[337px]:text-[12.5px] ${hasCustomPrompt ? (index < 3 ? 'col-span-2 @[374px]:col-span-1' : 'col-span-3 @[374px]:col-span-1') : ''} ${selectedTemplateId === tpl.id ? 'active' : ''}`}
               onClick={() => onSelectTemplate(tpl.id)}
             >
               {tpl.name}
@@ -103,13 +116,13 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
 
         <div>
           {isGenerating ? (
-            <button className="btn btn-danger btn-full" onClick={onCancel}>
+            <button className="btn btn-danger btn-full min-h-9" onClick={onCancel}>
               <Square size={13} fill="currentColor" />
               停止生成
             </button>
           ) : (
             <button
-              className="btn btn-primary btn-full"
+              className="btn btn-primary btn-full min-h-9"
               disabled={!hasTranscript}
               onClick={() => {
                 setActiveSummaryIdx(0);
@@ -123,9 +136,12 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
         </div>
 
         {summaryError && (
-          <div className="summary-error">
-            <span>{summaryError}</span>
-            <button className="link-btn" onClick={onOpenSettings}>
+          <div
+            className="summary-error flex max-h-32 items-start justify-between gap-2 overflow-y-auto rounded-lg bg-danger-soft px-2.5 py-2 text-xs leading-relaxed text-danger-fg"
+            role="alert"
+          >
+            <span className="min-w-0 wrap-anywhere">{summaryError}</span>
+            <button className="link-btn shrink-0" onClick={onOpenSettings}>
               去配置 Key
             </button>
           </div>
@@ -134,11 +150,16 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
 
       {/* History tabs if multiple summaries exist */}
       {summaries.length > 1 && !isGenerating && (
-        <div className="summary-history-bar">
+        <div
+          className="summary-history-bar flex shrink-0 gap-1 overflow-x-auto px-3 pt-2 pb-1 @[337px]:px-3.5"
+          role="group"
+          aria-label="历史纪要"
+        >
           {summaries.map((s, idx) => (
             <button
               key={s.id}
-              className={`history-tab ${idx === safeIdx ? 'active' : ''}`}
+              aria-pressed={idx === safeIdx}
+              className={`history-tab shrink-0 rounded-md border border-transparent px-2.5 py-1.5 text-xs whitespace-nowrap text-muted hover:bg-hover hover:text-fg aria-pressed:border-line aria-pressed:bg-card aria-pressed:font-semibold aria-pressed:text-fg ${idx === safeIdx ? 'active' : ''}`}
               onClick={() => setActiveSummaryIdx(idx)}
               title={`${s.templateName} (${new Date(s.createdAt).toLocaleTimeString('zh-CN')})`}
             >
@@ -149,11 +170,14 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
       )}
 
       {/* Summary Body */}
-      <div className="summary-scroll">
+      <div className="summary-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain p-2.5 @[337px]:px-3.5 @[337px]:py-3">
         {isGenerating ? (
-          <div className="summary-card streaming">
-            <div className="summary-card-head">
-              <span className="streaming-badge">
+          <div className={`${summaryCard} streaming border-brand-border`}>
+            <div className={summaryHeader}>
+              <span
+                className="streaming-badge inline-flex items-center gap-1.5 text-[13px] font-medium text-brand-fg"
+                role="status"
+              >
                 <span className="live-dot-sm" />
                 生成中...
               </span>
@@ -161,27 +185,27 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
             {streamingText ? (
               <MarkdownView content={streamingText} />
             ) : (
-              <div className="summary-placeholder">正在整理...</div>
+              <div className="summary-placeholder py-3 text-[13px] text-muted">正在整理...</div>
             )}
             <div ref={streamEndRef} />
           </div>
         ) : currentEntry ? (
-          <div className="summary-card">
-            <div className="summary-card-head">
-              <div>
-                <div className="summary-entry-title">
+          <div className={`${summaryCard} border-line`}>
+            <div className={summaryHeader}>
+              <div className="min-w-0">
+                <div className="summary-entry-title text-sm font-semibold wrap-anywhere">
                   {currentEntry.templateId === 'qa'
                     ? currentEntry.promptLabel
                     : currentEntry.templateName}
                 </div>
-                <div className="summary-entry-meta">
+                <div className="summary-entry-meta mt-0.5 text-xs text-muted tabular-nums">
                   {new Date(currentEntry.createdAt).toLocaleTimeString('zh-CN', {
                     hour: '2-digit',
                     minute: '2-digit',
                   })}
                 </div>
               </div>
-              <div className="summary-entry-actions">
+              <div className="summary-entry-actions flex shrink-0 items-center gap-1">
                 <button
                   className="icon-btn-xs"
                   title="复制 Markdown"
@@ -203,24 +227,25 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
             <MarkdownView content={currentEntry.content} />
           </div>
         ) : (
-          <div className="summary-empty">
+          <div className="summary-empty flex h-full min-h-[180px] flex-col items-center justify-center gap-3 p-5 text-center text-sm text-muted">
             <MessageSquare size={20} className="muted" />
-            <div className="summary-empty-title">暂无纪要</div>
+            <div className="summary-empty-title font-medium">暂无纪要</div>
           </div>
         )}
       </div>
 
       {/* Quick Meeting Q&A Section */}
-      <div className="qa-section">
-        <div className="qa-box">
+      <div className="qa-section shrink-0 border-t border-line bg-toolbar p-2.5 @[337px]:p-3.5">
+        <div className="qa-box flex min-w-0 gap-1.5">
           <input
-            className="qa-input"
+            className="qa-input input min-w-0 flex-1 text-[13px]"
+            aria-label="针对本次会议提问"
             placeholder="针对本次会议提问..."
             value={question}
             disabled={!hasTranscript || isGenerating}
             onChange={(e) => setQuestion(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') handleAsk();
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) handleAsk();
             }}
           />
           <button

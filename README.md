@@ -58,7 +58,7 @@ MeetScribe 是一款面向 Windows 的开源会议记录工具。它通过 WASAP
 
 ## 从源码运行
 
-项目使用 Tauri 2、Rust、React 和 TypeScript。在 Windows x64 上准备 Git、Node.js 24、pnpm 11、Rust 1.90 或更高版本的 MSVC 工具链、Visual Studio C++ 桌面开发工具、Windows SDK 和 WebView2 Runtime。
+项目使用 Tauri 2、Rust、React、TypeScript 和 Tailwind CSS 4。在 Windows x64 上准备 Git、Node.js 24、pnpm 11、Rust 1.90 或更高版本的 MSVC 工具链、Visual Studio C++ 桌面开发工具、Windows SDK 和 WebView2 Runtime。
 
 ```powershell
 git clone https://github.com/adekang/meetscribe.git

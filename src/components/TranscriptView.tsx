@@ -74,6 +74,42 @@ interface TranscriptViewProps {
   onOpenSettings: () => void;
 }
 
+const mediaStatusClass =
+  'media-status flex min-w-0 items-center justify-between gap-2 rounded-lg bg-brand-soft px-3 py-2 text-[13px] text-brand-fg';
+const speakerChipClass =
+  'inline-flex min-w-0 max-w-[180px] items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[12.5px] transition-colors';
+const toolbarButtonClass =
+  'btn btn-sm min-h-8 px-2 text-[12.5px] [&>span]:hidden @min-[626px]:[&>span]:inline';
+
+function LevelMeter({ channel, value }: { channel: 'sys' | 'mic'; value: number }) {
+  const system = channel === 'sys';
+  const Icon = system ? Volume2 : Mic;
+  const label = system ? '参会者' : '麦克风';
+  const percent = Math.min(100, Math.max(0, Math.round(value * 100)));
+  return (
+    <div
+      className="meter-item flex items-center gap-1.5 text-xs text-secondary"
+      title={system ? '系统音频回环（腾讯会议参会者声音）' : '本机麦克风（你的声音）'}
+    >
+      <Icon size={14} className="meter-icon text-muted" />
+      <span className="meter-label">{label}</span>
+      <div
+        className="meter-track h-1.5 w-16 overflow-hidden rounded-full bg-elevated"
+        role="meter"
+        aria-label={label + '音量'}
+        aria-valuenow={percent}
+        aria-valuemin={0}
+        aria-valuemax={100}
+      >
+        <div
+          className={`meter-fill h-full origin-left rounded-full transition-transform duration-[80ms] ease-linear ${system ? 'sys bg-success' : 'mic bg-brand'}`}
+          style={{ transform: `scaleX(${percent / 100})` }}
+        />
+      </div>
+    </div>
+  );
+}
+
 function highlightMatch(text: string, query: string): React.ReactNode {
   const q = query.trim();
   if (!q) return text;
@@ -89,7 +125,10 @@ function highlightMatch(text: string, query: string): React.ReactNode {
       parts.push(text.slice(cursor, idx));
     }
     parts.push(
-      <mark key={k++} className="search-mark">
+      <mark
+        key={k++}
+        className="search-mark rounded-sm bg-[var(--mark-bg)] px-0.5 text-[color:var(--mark-text)]"
+      >
         {text.slice(idx, idx + q.length)}
       </mark>,
     );
@@ -325,11 +364,11 @@ export const TranscriptView: React.FC<TranscriptViewProps> = ({
   };
 
   return (
-    <main className="transcript-main">
+    <main className="transcript-main @container relative flex h-full min-w-0 flex-1 flex-col bg-canvas text-fg">
       {/* The active view only exposes its relevant recording or review controls. */}
-      <header className="workspace-header">
-        <div className="title-row">
-          <div className="title-left">
+      <header className="workspace-header flex shrink-0 flex-col gap-3 border-b border-line bg-canvas px-3.5 py-3 @min-[626px]:gap-4 @min-[626px]:px-5 @min-[626px]:py-4">
+        <div className="title-row flex min-h-8 items-center justify-between gap-1 @min-[626px]:gap-2.5">
+          <div className="title-left flex min-w-0 flex-1 items-center gap-1.5">
             {!sidebarOpen && (
               <button className="icon-btn" onClick={onToggleSidebar} title="展开历史会议侧边栏">
                 <PanelLeftOpen size={16} />
@@ -339,7 +378,7 @@ export const TranscriptView: React.FC<TranscriptViewProps> = ({
             {meeting ? (
               editingTitle ? (
                 <input
-                  className="input input-title"
+                  className="input input-title min-w-0 max-w-[420px] flex-1 px-2 py-1 text-[15px] font-semibold"
                   value={titleDraft}
                   autoFocus
                   onChange={(e) => setTitleDraft(e.target.value)}
@@ -358,19 +397,22 @@ export const TranscriptView: React.FC<TranscriptViewProps> = ({
                 />
               ) : (
                 <button
-                  className="meeting-title"
+                  className="meeting-title group/title -ml-1 inline-flex min-w-0 items-center gap-1.5 rounded-md px-1 py-0.5 text-left text-lg font-[650] tracking-tight hover:bg-elevated"
                   onClick={() => {
                     setTitleDraft(meeting.title);
                     setEditingTitle(true);
                   }}
                   title="点击修改会议标题"
                 >
-                  <span>{meeting.title}</span>
-                  <Edit3 size={14} className="title-edit-icon" />
+                  <span className="truncate">{meeting.title}</span>
+                  <Edit3
+                    size={14}
+                    className="title-edit-icon shrink-0 text-muted opacity-0 transition-opacity group-hover/title:opacity-100 group-focus-visible/title:opacity-100"
+                  />
                 </button>
               )
             ) : (
-              <h1 className="meeting-title">新会议</h1>
+              <h1 className="meeting-title truncate text-lg font-semibold tracking-tight">新会议</h1>
             )}
 
             {meeting && isPast && (
@@ -381,20 +423,28 @@ export const TranscriptView: React.FC<TranscriptViewProps> = ({
                 disabled={naming || !meeting.utterances.length}
                 onClick={generateTitle}
               >
-                <WandSparkles className={naming ? 'pulse-icon' : ''} size={15} />
+                <WandSparkles
+                  className={naming ? 'pulse-icon motion-safe:animate-pulse' : ''}
+                  size={15}
+                />
               </button>
             )}
             {(isRecording || paused) && (
-              <span className="live-timer-pill" title="本次录制已进行时长">
+              <span
+                className={`live-timer-pill inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums ${paused ? 'bg-pin-soft text-pin' : 'bg-danger-soft text-danger-fg'}`}
+                title="本次录制已进行时长"
+              >
                 {paused ? <Pause size={12} /> : <span className="live-dot-sm" />}
                 {formatMsToTimestamp(recordingElapsedSec * 1000)}
               </span>
             )}
           </div>
 
-          <div className="header-actions">
+          <div className="header-actions flex shrink-0 items-center gap-1">
             <button
-              className={`btn btn-sm ${captionOpen ? 'btn-accent' : 'btn-ghost'}`}
+              className={`${toolbarButtonClass} ${captionOpen ? 'btn-accent' : 'btn-ghost border-transparent'}`}
+              aria-pressed={captionOpen}
+              aria-label={captionOpen ? '关闭字幕' : '悬浮字幕'}
               onClick={onToggleCaption}
               title={captionOpen ? '关闭桌面悬浮字幕条（Alt+C）' : '开启置顶悬浮字幕条（Alt+C）'}
             >
@@ -402,19 +452,21 @@ export const TranscriptView: React.FC<TranscriptViewProps> = ({
               <span>{captionOpen ? '关闭字幕' : '悬浮字幕'}</span>
             </button>
             <button
-              className="btn btn-ghost btn-sm"
+              className={`${toolbarButtonClass} btn-ghost border-transparent`}
               onClick={handleCopyTranscript}
               disabled={!meeting || allUtterances.length === 0}
               title="复制全部逐字稿"
+              aria-label={copiedAll ? '已复制' : '复制全部逐字稿'}
             >
               {copiedAll ? <Check size={14} /> : <Copy size={14} />}
               <span>{copiedAll ? '已复制' : '复制'}</span>
             </button>
             <button
-              className="btn btn-ghost btn-sm"
+              className={`${toolbarButtonClass} btn-ghost border-transparent`}
               onClick={onExportMarkdown}
               disabled={!meeting || allUtterances.length === 0}
               title="导出 Markdown（含 AI 纪要 + 逐字稿）"
+              aria-label="导出 Markdown"
             >
               <Download size={14} />
               <span>导出</span>
@@ -427,8 +479,8 @@ export const TranscriptView: React.FC<TranscriptViewProps> = ({
           </div>
         </div>
 
-        <div className="recorder-bar">
-          <div className="recorder-left">
+        <div className="recorder-bar flex min-w-0 flex-wrap items-center justify-between gap-1.5 @min-[626px]:gap-2.5">
+          <div className="recorder-left flex min-w-0 flex-wrap items-center gap-1.5 @min-[626px]:gap-2 [&>.btn]:min-h-9">
             {isBusy ? (
               <>
                 <button
@@ -463,7 +515,7 @@ export const TranscriptView: React.FC<TranscriptViewProps> = ({
                   {isPast ? '录制新会议' : '开始实时记录'}
                 </button>
                 <select
-                  className="mode-picker"
+                  className="mode-picker h-9 rounded-lg border border-line-strong bg-field px-2 text-[13px] text-secondary"
                   value={captureMode}
                   onChange={(e) => onChangeCaptureMode(e.target.value as CaptureMode)}
                   aria-label="采集模式"
@@ -473,7 +525,7 @@ export const TranscriptView: React.FC<TranscriptViewProps> = ({
                   <option value="system-only">仅系统音</option>
                 </select>
                 <button
-                  className="btn btn-ghost btn-sm demo-btn"
+                  className="btn btn-ghost btn-sm demo-btn border-transparent"
                   onClick={() => onStartRecording('mock')}
                   title="无需配置即可模拟演示"
                 >
@@ -494,29 +546,9 @@ export const TranscriptView: React.FC<TranscriptViewProps> = ({
           )}
           {/* Live Audio Level Meters */}
           {isBusy && (
-            <div className="meters-wrap">
-              <div className="meter-item" title="系统音频回环（腾讯会议参会者声音）">
-                <Volume2 size={13} className="meter-icon" />
-                <span className="meter-label">参会者</span>
-                <div className="meter-track">
-                  <div
-                    className="meter-fill sys"
-                    style={{ width: `${Math.min(100, Math.round(audioLevels.system * 100))}%` }}
-                  />
-                </div>
-              </div>
-              {captureMode !== 'system-only' && (
-                <div className="meter-item" title="本机麦克风（你的声音）">
-                  <Mic size={13} className="meter-icon" />
-                  <span className="meter-label">麦克风</span>
-                  <div className="meter-track">
-                    <div
-                      className="meter-fill mic"
-                      style={{ width: `${Math.min(100, Math.round(audioLevels.mic * 100))}%` }}
-                    />
-                  </div>
-                </div>
-              )}
+            <div className="meters-wrap flex flex-wrap items-center gap-3">
+              <LevelMeter channel="sys" value={audioLevels.system} />
+              {captureMode !== 'system-only' && <LevelMeter channel="mic" value={audioLevels.mic} />}
             </div>
           )}
         </div>
@@ -525,10 +557,20 @@ export const TranscriptView: React.FC<TranscriptViewProps> = ({
           (!recordingStatus.meetingId || recordingStatus.meetingId === meeting?.id) && (
             <div
               role="status"
-              className={'status-banner ' + (isRecording || paused ? 'warning' : recordingStatus.state)}
+              className={`status-banner flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] ${
+                isRecording || paused
+                  ? 'warning bg-pin-soft text-pin'
+                  : recordingStatus.state === 'error'
+                    ? 'error bg-danger-soft text-danger-fg'
+                    : recordingStatus.state === 'connecting'
+                      ? 'connecting bg-brand-soft text-brand-fg'
+                      : 'stopping bg-elevated text-secondary'
+              }`}
             >
-              <span className="status-banner-dot" />
-              <span className="status-banner-text">{recordingStatus.message}</span>
+              <span className="status-banner-dot size-2 shrink-0 rounded-full bg-current" />
+              <span className="status-banner-text min-w-0 flex-1 wrap-anywhere">
+                {recordingStatus.message}
+              </span>
               {recordingStatus.state === 'error' && (
                 <button className="link-btn" onClick={onOpenSettings}>
                   去设置
@@ -537,11 +579,16 @@ export const TranscriptView: React.FC<TranscriptViewProps> = ({
             </div>
           )}
         {media ? (
-          <div className="media-status" role="status">
+          <div className={mediaStatusClass} role="status">
             <span>
               {media.label} {media.percent}%
             </span>
-            <progress max={100} value={media.percent} />
+            <progress
+              className="h-1.5 min-w-8 flex-1 accent-brand"
+              max={100}
+              value={media.percent}
+              aria-label={media.label}
+            />
             <button className="link-btn" onClick={() => void tauriApi.media.cancel()}>
               取消
             </button>
@@ -549,7 +596,7 @@ export const TranscriptView: React.FC<TranscriptViewProps> = ({
         ) : (
           !isBusy &&
           !!meeting?.gaps.length && (
-            <div className="media-status">
+            <div className={mediaStatusClass}>
               <span>
                 {meeting.recordingMode === 'import'
                   ? '本地音频已就绪'
@@ -571,13 +618,21 @@ export const TranscriptView: React.FC<TranscriptViewProps> = ({
 
       {/* Speaker Rename Bar + Search */}
       {meeting && (speakers.length > 0 || allUtterances.length > 0) && (
-        <div className="speaker-toolbar">
-          <div className="speaker-pills">
-            <span className="speaker-bar-label" title="点击筛选，双击或点编辑图标改名">
+        <div className="speaker-toolbar flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line bg-toolbar px-3.5 py-2 @min-[626px]:px-5 @min-[626px]:py-2.5">
+          <div className="speaker-pills flex max-h-20 min-w-0 max-w-full flex-wrap items-center gap-1.5 overflow-y-auto py-0.5">
+            <span
+              className="speaker-bar-label inline-flex items-center text-muted"
+              title="点击筛选，双击或点编辑图标改名"
+            >
               <Users size={13} />
             </span>
             <button
-              className={`speaker-filter-chip ${speakerFilter === 'all' ? 'active' : ''}`}
+              aria-pressed={speakerFilter === 'all'}
+              className={`speaker-filter-chip rounded-full border px-2.5 py-0.5 text-[12.5px] hover:border-line-strong hover:text-fg ${
+                speakerFilter === 'all'
+                  ? 'active border-line-strong bg-elevated font-medium text-fg'
+                  : 'border-line text-secondary'
+              }`}
               onClick={() => setSpeakerFilter('all')}
             >
               全部 ({allUtterances.length})
@@ -589,9 +644,9 @@ export const TranscriptView: React.FC<TranscriptViewProps> = ({
 
               if (isEditing) {
                 return (
-                  <span key={key} className="speaker-rename-box">
+                  <span key={key} className="speaker-rename-box inline-flex min-w-0 items-center">
                     <input
-                      className="speaker-rename-input"
+                      className="speaker-rename-input w-28 rounded-full border border-brand bg-field px-2.5 py-0.5 text-[12.5px] text-fg ring-2 ring-brand-soft"
                       value={speakerDraft}
                       autoFocus
                       placeholder="输入姓名，回车确认"
@@ -607,9 +662,10 @@ export const TranscriptView: React.FC<TranscriptViewProps> = ({
               }
 
               return (
-                <div key={key} className="speaker-chip-group">
+                <div key={key} className="speaker-chip-group inline-flex min-w-0 items-center gap-0.5">
                   <button
-                    className={`speaker-chip ${speakerFilter === key ? 'selected' : ''}`}
+                    aria-pressed={speakerFilter === key}
+                    className={`speaker-chip ${speakerChipClass} ${speakerFilter === key ? 'selected font-semibold' : 'font-medium'}`}
                     style={{
                       color: color.text,
                       background: color.bg,
@@ -619,11 +675,14 @@ export const TranscriptView: React.FC<TranscriptViewProps> = ({
                     onDoubleClick={() => beginSpeakerRename(key)}
                     title="单击按该发言人筛选，双击或点右侧图标改名"
                   >
-                    <span className="dot" style={{ background: color.dot }} />
-                    {name}
+                    <span
+                      className="dot size-1.5 shrink-0 rounded-full"
+                      style={{ background: color.dot }}
+                    />
+                    <span className="truncate">{name}</span>
                   </button>
                   <button
-                    className="speaker-edit-btn"
+                    className="speaker-edit-btn inline-grid size-5 shrink-0 place-items-center rounded-full text-muted hover:bg-hover hover:text-fg"
                     onClick={() => beginSpeakerRename(key)}
                     title={`重命名「${name}」`}
                   >
@@ -634,21 +693,25 @@ export const TranscriptView: React.FC<TranscriptViewProps> = ({
             })}
           </div>
 
-          <div className="transcript-search">
-            <Search size={13} className="search-icon" />
+          <div className="transcript-search flex min-h-8 w-full min-w-0 items-center gap-1.5 rounded-lg border border-line-strong bg-field px-2 py-1 text-[13px] transition-colors focus-within:border-focus @min-[626px]:w-[225px]">
+            <Search size={13} className="search-icon shrink-0 text-muted" />
             <input
               ref={searchInputRef}
-              className="search-input"
+              className="search-input min-w-0 flex-1 bg-transparent text-fg placeholder:text-muted"
+              aria-label="搜索本场逐字稿"
               placeholder="搜索..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
             {searchQuery && (
-              <button className="icon-btn-xs" onClick={() => setSearchQuery('')}>
+              <button className="icon-btn-xs" aria-label="清空搜索" onClick={() => setSearchQuery('')}>
                 <X size={12} />
               </button>
             )}
-            <label className="autoscroll-toggle" title="自动滚动到底部">
+            <label
+              className="autoscroll-toggle inline-flex shrink-0 cursor-pointer items-center gap-1 border-l border-line pl-2 text-xs text-secondary"
+              title="自动滚动到底部"
+            >
               <input type="checkbox" checked={autoScroll} onChange={onToggleAutoScroll} />
               跟随
             </label>
@@ -657,16 +720,29 @@ export const TranscriptView: React.FC<TranscriptViewProps> = ({
       )}
 
       {/* Transcript Stream Feed + Floating Jump-to-Bottom */}
-      <div className="transcript-body-wrap">
-        <div className="transcript-scroll" ref={scrollContainerRef} onScroll={handleScroll}>
+      <div className="transcript-body-wrap relative flex min-h-0 flex-1 flex-col">
+        <div
+          className="transcript-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 @min-[626px]:px-4 @min-[626px]:pt-2.5 @min-[626px]:pb-5"
+          ref={scrollContainerRef}
+          onScroll={handleScroll}
+        >
           {filteredUtterances.length === 0 ? (
-            <div className="empty-state">
-              <div className={'wave-motif' + (isRecording ? ' live' : '')} aria-hidden="true">
+            <div className="empty-state flex min-h-full flex-col items-center justify-center gap-4 pb-[8%] text-center">
+              <div
+                className={
+                  'wave-motif flex h-[72px] items-center gap-[5px]' + (isRecording ? ' live' : '')
+                }
+                aria-hidden="true"
+              >
                 {[8, 16, 27, 16, 32, 50, 30, 19, 40, 63, 47, 24, 32, 17, 9].map((h, i) => (
-                  <i key={i} style={{ height: h, animationDelay: i * 0.07 + 's' }} />
+                  <i
+                    key={i}
+                    className={`block w-[5px] rounded-full ${i >= 10 ? 'bg-pin' : 'bg-brand-fg'} ${i % 3 === 0 ? 'opacity-50' : 'opacity-85'} ${isRecording ? 'motion-safe:animate-[level_1s_ease-in-out_infinite_alternate]' : ''}`}
+                    style={{ height: h, animationDelay: i * 0.07 + 's' }}
+                  />
                 ))}
               </div>
-              <h2>
+              <h2 className="text-[17px] font-[550] text-secondary">
                 {paused
                   ? '录音已暂停'
                   : isCurrentRecording
@@ -685,7 +761,7 @@ export const TranscriptView: React.FC<TranscriptViewProps> = ({
               )}
             </div>
           ) : (
-            <div className="utterance-list">
+            <div className="utterance-list mx-auto flex max-w-[880px] flex-col gap-0.5">
               {filteredUtterances.map((u) => {
                 const color = getSpeakerColor(u.speakerKey, resolvedTheme);
                 const speakerName = resolveSpeakerName(u.speakerKey, meeting?.speakerNames ?? {});
@@ -694,11 +770,17 @@ export const TranscriptView: React.FC<TranscriptViewProps> = ({
                 return (
                   <div
                     key={u.id}
-                    className={`utterance-row ${u.id === selectedId ? 'playing' : ''} ${u.isFinal ? '' : 'interim'}`}
+                    className={`utterance-row group/line rounded-lg border border-transparent px-3 py-3 transition-colors [content-visibility:auto] [contain-intrinsic-size:auto_92px] @min-[626px]:px-4 @min-[626px]:py-3.5 ${
+                      u.id === selectedId
+                        ? 'playing bg-pin-soft shadow-[inset_3px_0_var(--pin)]'
+                        : u.isFinal
+                          ? 'hover:bg-surface focus-within:bg-surface'
+                          : 'interim bg-brand-soft'
+                    }`}
                   >
-                    <div className="utterance-meta">
+                    <div className="utterance-meta mb-1.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                       <button
-                        className="utterance-speaker"
+                        className={`utterance-speaker ${speakerChipClass} font-semibold`}
                         style={{
                           color: color.text,
                           background: color.bg,
@@ -707,12 +789,15 @@ export const TranscriptView: React.FC<TranscriptViewProps> = ({
                         onClick={() => beginSpeakerRename(u.speakerKey)}
                         title="点击修改该说话人姓名"
                       >
-                        <span className="dot" style={{ background: color.dot }} />
-                        {speakerName}
+                        <span
+                          className="dot size-1.5 shrink-0 rounded-full"
+                          style={{ background: color.dot }}
+                        />
+                        <span className="truncate">{speakerName}</span>
                       </button>
                       {hasAudio && meeting ? (
                         <button
-                          className="utterance-time time-link"
+                          className="utterance-time time-link min-h-6 tabular-nums"
                           title="从这句话开始播放"
                           onClick={() => seekToSentence(u.startMs)}
                         >
@@ -720,15 +805,21 @@ export const TranscriptView: React.FC<TranscriptViewProps> = ({
                           {formatMsToTimestamp(u.startMs)}
                         </button>
                       ) : (
-                        <span className="utterance-time">{formatMsToTimestamp(u.startMs)}</span>
+                        <span className="utterance-time inline-flex min-h-6 items-center text-[12.5px] text-muted tabular-nums">
+                          {formatMsToTimestamp(u.startMs)}
+                        </span>
                       )}
                       {meeting?.bookmarks.some((b) => b.atMs >= u.startMs && b.atMs <= u.endMs) && (
-                        <BookmarkPlus size={13} className="marked" />
+                        <BookmarkPlus size={13} className="marked shrink-0 text-pin" />
                       )}
-                      {!u.isFinal && <span className="interim-pill">识别中</span>}
+                      {!u.isFinal && (
+                        <span className="interim-pill rounded bg-brand-soft px-1.5 py-0.5 text-xs font-medium text-brand-fg">
+                          识别中
+                        </span>
+                      )}
 
                       {u.isFinal && !isEditingThis && (
-                        <div className="utt-actions">
+                        <div className="utt-actions ml-auto inline-flex items-center gap-0.5 opacity-0 transition-opacity group-focus-within/line:opacity-100 group-hover/line:opacity-100 [@media(hover:none)]:opacity-100">
                           <button
                             className="icon-btn-xs"
                             title="标记这句话"
@@ -771,7 +862,7 @@ export const TranscriptView: React.FC<TranscriptViewProps> = ({
                     </div>
 
                     {isEditingThis ? (
-                      <div className="utt-edit-box">
+                      <div className="utt-edit-box flex min-w-0 flex-col gap-2">
                         <textarea
                           className="textarea"
                           value={uttDraft}
@@ -788,7 +879,7 @@ export const TranscriptView: React.FC<TranscriptViewProps> = ({
                             }
                           }}
                         />
-                        <div className="utt-edit-actions">
+                        <div className="utt-edit-actions flex items-center gap-1.5">
                           <button
                             className="btn btn-primary btn-xs"
                             onClick={() => {
@@ -805,7 +896,10 @@ export const TranscriptView: React.FC<TranscriptViewProps> = ({
                       </div>
                     ) : (
                       <div
-                        className={'utterance-text' + (hasAudio ? ' listenable' : '')}
+                        className={
+                          'utterance-text text-[15px] leading-[1.82] wrap-anywhere whitespace-pre-wrap text-fg' +
+                          (hasAudio ? ' listenable cursor-pointer' : '')
+                        }
                         title={hasAudio ? '单击回听这句话' : undefined}
                         onClick={
                           hasAudio
@@ -816,7 +910,9 @@ export const TranscriptView: React.FC<TranscriptViewProps> = ({
                         }
                       >
                         {highlightMatch(u.text, searchQuery)}
-                        {!u.isFinal && <span className="typing-caret" />}
+                        {!u.isFinal && (
+                          <span className="typing-caret ml-1 inline-block h-3.5 w-1 rounded-sm bg-brand align-[-2px] motion-safe:animate-pulse" />
+                        )}
                       </div>
                     )}
                   </div>
@@ -828,7 +924,10 @@ export const TranscriptView: React.FC<TranscriptViewProps> = ({
         </div>
 
         {isCurrentRecording && isUserScrolledUp && filteredUtterances.length > 0 && (
-          <button className="jump-bottom-btn" onClick={jumpToBottom}>
+          <button
+            className="jump-bottom-btn absolute right-4 bottom-4 z-10 inline-flex items-center gap-1.5 rounded-full border border-brand-border bg-card px-3.5 py-2 text-[13px] font-semibold text-brand-fg shadow-md hover:border-brand hover:bg-brand hover:text-white"
+            onClick={jumpToBottom}
+          >
             <ArrowDown size={14} />
             回到最新发言
           </button>

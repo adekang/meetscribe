@@ -82,34 +82,48 @@ export function Recovery({
     }
   }
   return (
-    <dialog ref={ref} className="recovery" aria-label="回收站" onCancel={onClose}>
-      <header>
-        <h2>回收站</h2>
+    <dialog
+      ref={ref}
+      className="recovery m-auto max-h-[80vh] w-[min(520px,90vw)] overflow-hidden rounded-2xl border border-line bg-canvas text-fg shadow-xl backdrop:bg-scrim open:flex open:flex-col"
+      aria-label="回收站"
+      onCancel={onClose}
+    >
+      <header className="flex shrink-0 items-center justify-between gap-2 border-b border-line px-5 py-4">
+        <h2 className="text-[17px] font-semibold">回收站</h2>
         <button className="icon-btn" aria-label="关闭" onClick={onClose}>
           <X size={18} />
         </button>
       </header>
-      <div className="recovery-body">
+      <div className="recovery-body min-h-0 overflow-y-auto overscroll-contain px-5 pt-3.5 pb-5">
         {error && (
           <p role="alert" className="save-error">
             {error}
           </p>
         )}
         {items?.length ? (
-          <p>永久删除会一并移除本地录音副本，无法撤销。</p>
+          <p className="mb-1 text-[13px] leading-relaxed text-secondary">
+            永久删除会一并移除本地录音副本，无法撤销。
+          </p>
         ) : (
-          !error && <p>{items ? '回收站为空' : '正在读取…'}</p>
+          !error && (
+            <p role="status" className="py-8 text-center text-sm text-muted">
+              {items ? '回收站为空' : '正在读取…'}
+            </p>
+          )
         )}
         {items?.map((m) => (
-          <article key={m.id}>
-            <div>
-              <strong>{m.title}</strong>
-              <p>
+          <article
+            key={m.id}
+            className="flex min-w-0 items-center gap-2 border-b border-line py-3.5 last:border-b-0 last:pb-0"
+          >
+            <div className="min-w-0 flex-1 wrap-anywhere">
+              <strong className="font-semibold">{m.title}</strong>
+              <p className="mt-1 text-xs text-muted tabular-nums">
                 {new Date(m.createdAt).toLocaleDateString()} · {timestamp(m.durationMs)}
               </p>
             </div>
             <button
-              className="btn btn-secondary btn-sm"
+              className="btn btn-secondary btn-sm shrink-0"
               disabled={busy}
               onClick={() => void change(m.id, false)}
             >
@@ -140,20 +154,20 @@ export function ProjectEditor({
   if (!editing)
     return (
       <button
-        className="project-button"
+        className="project-button flex max-w-[104px] min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-secondary hover:bg-hover @[626px]:max-w-[155px]"
         title="设置所属项目"
         onClick={() => {
           setValue(meeting.project);
           setEditing(true);
         }}
       >
-        <span>{meeting.project || '添加项目'}</span>
-        <Pencil size={11} />
+        <span className="truncate">{meeting.project || '添加项目'}</span>
+        <Pencil size={11} className="shrink-0" />
       </button>
     );
   return (
     <form
-      className="project-editor"
+      className="project-editor flex min-w-0 max-w-[280px] items-center gap-0.5"
       onSubmit={(e) => {
         e.preventDefault();
         api
@@ -166,7 +180,7 @@ export function ProjectEditor({
       }}
     >
       <input
-        className="input"
+        className="input min-w-[130px] flex-1"
         autoFocus
         maxLength={80}
         list="project-names"
@@ -206,7 +220,7 @@ function TodoForm({
   const [saving, setSaving] = useState(false);
   return (
     <form
-      className="todo-editor"
+      className="todo-editor flex min-w-0 flex-1 flex-col gap-2 py-3"
       onSubmit={async (e) => {
         e.preventDefault();
         if (!draft.text.trim() || saving) return;
@@ -232,21 +246,21 @@ function TodoForm({
       />
       <div className="inline-fields">
         <input
-          className="input"
+          className="input min-w-0 flex-1"
           aria-label="负责人"
           placeholder="负责人"
           value={draft.owner}
           onChange={(e) => setDraft({ ...draft, owner: e.target.value })}
         />
         <input
-          className="input"
+          className="input min-w-[140px] basis-[140px] grow"
           type="date"
           aria-label="截止日期"
           value={draft.dueDate}
           onChange={(e) => setDraft({ ...draft, dueDate: e.target.value })}
         />
       </div>
-      <div className="inline-fields end">
+      <div className="inline-fields end justify-end">
         <button className="btn btn-ghost btn-sm" type="button" onClick={cancel}>
           取消
         </button>
@@ -349,9 +363,16 @@ export function LibraryPanel({
     />
   );
   return (
-    <aside className="summary-panel library-panel" style={{ width }}>
-      <div className="summary-header">
-        <div className="panel-tabs">
+    <aside
+      className="summary-panel library-panel @container flex h-full min-w-0 shrink-0 flex-col overflow-hidden border-l border-line bg-surface"
+      style={{ width }}
+    >
+      <div className="summary-header flex h-[62px] shrink-0 items-center justify-between gap-1 border-b border-line px-2.5 @[337px]:px-3.5">
+        <div
+          className="panel-tabs flex min-w-0 items-center gap-0.5 @[337px]:gap-1"
+          role="group"
+          aria-label="会议工具"
+        >
           {(
             [
               ['summary', '纪要', Sparkles],
@@ -361,6 +382,7 @@ export function LibraryPanel({
           ).map(([key, label, Icon]) => (
             <button
               key={key}
+              className="flex items-center gap-1 rounded-lg px-1.5 py-2 text-[13px] font-medium whitespace-nowrap text-secondary hover:bg-hover aria-pressed:bg-brand-soft aria-pressed:font-semibold aria-pressed:text-brand-fg @[337px]:gap-1.5 @[337px]:px-2 @[337px]:text-sm"
               aria-pressed={panel === key || (all && key === 'tasks')}
               onClick={() => setPanel(key)}
             >
@@ -369,7 +391,7 @@ export function LibraryPanel({
             </button>
           ))}
         </div>
-        <div className="summary-head-right">
+        <div className="summary-head-right flex shrink-0 items-center gap-1">
           {panel === 'summary' && (
             <button className="icon-btn" title="模型配置" onClick={onSettings}>
               <Settings2 size={16} />
@@ -383,28 +405,31 @@ export function LibraryPanel({
       {panel === 'summary' ? (
         children
       ) : panel === 'bookmarks' ? (
-        <div className="detail-scroll">
+        <div className="detail-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-1 @[337px]:px-4">
           {!m?.bookmarks.length && (
-            <div className="panel-empty">
+            <div className="panel-empty flex min-h-[180px] flex-col items-center justify-center gap-3 text-sm text-muted">
               <Pin size={23} />
               暂无重点
             </div>
           )}
           {m?.bookmarks.map((b) => (
-            <article key={b.id} className="pin-line">
-              <button className="time-link" onClick={() => onJump(m.id, b.atMs)}>
+            <article
+              key={b.id}
+              className="pin-line flex min-w-0 items-center gap-2 border-b border-line py-3.5"
+            >
+              <button className="time-link shrink-0" onClick={() => onJump(m.id, b.atMs)}>
                 {timestamp(b.atMs)}
               </button>
               {pin?.id === b.id ? (
                 <form
-                  className="inline-fields"
+                  className="inline-fields min-w-0 flex-1"
                   onSubmit={(e) => {
                     e.preventDefault();
                     void commit(api.bookmark(m.id, pin));
                   }}
                 >
                   <input
-                    className="input"
+                    className="input min-w-0 flex-1"
                     autoFocus
                     aria-label="重点名称"
                     value={pin.label}
@@ -419,7 +444,7 @@ export function LibraryPanel({
                 </form>
               ) : (
                 <>
-                  <span>{b.label}</span>
+                  <span className="min-w-0 flex-1 text-sm leading-relaxed wrap-anywhere">{b.label}</span>
                   <button className="icon-btn-xs" title="编辑重点" onClick={() => setPin(b)}>
                     <Pencil size={13} />
                   </button>
@@ -434,9 +459,10 @@ export function LibraryPanel({
         </div>
       ) : (
         <>
-          <div className="task-controls">
-            <div className="inline-fields">
+          <div className="task-controls flex shrink-0 flex-col gap-3.5 border-b border-line px-2.5 py-4 @[337px]:px-4">
+            <div className="inline-fields justify-between">
               <select
+                className="min-w-0 text-[13px]"
                 aria-label="待办范围"
                 value={all ? 'all' : 'tasks'}
                 onChange={(e) => setPanel(e.target.value as Panel)}
@@ -444,7 +470,7 @@ export function LibraryPanel({
                 <option value="tasks">本次会议</option>
                 <option value="all">全部会议</option>
               </select>
-              <label>
+              <label className="flex shrink-0 cursor-pointer items-center gap-2 text-[13px] text-secondary">
                 <input
                   type="checkbox"
                   checked={hideDone}
@@ -456,7 +482,7 @@ export function LibraryPanel({
             {!all && (
               <div className="inline-fields">
                 <button
-                  className="btn btn-primary btn-sm"
+                  className="btn btn-primary btn-sm min-h-[34px] flex-1"
                   disabled={!m?.utterances.length || extracting}
                   onClick={extract}
                 >
@@ -464,7 +490,7 @@ export function LibraryPanel({
                   {extracting ? '提取中…' : '提取待办'}
                 </button>
                 <button
-                  className="btn btn-secondary btn-sm"
+                  className="btn btn-secondary btn-sm min-h-[34px] flex-1"
                   disabled={!m}
                   onClick={() =>
                     m &&
@@ -487,10 +513,10 @@ export function LibraryPanel({
               </div>
             )}
           </div>
-          <div className="detail-scroll">
+          <div className="detail-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-1 @[337px]:px-4">
             {editing?.id === '' && form}
             {!editing && !list.some((t) => !hideDone || !t.done) && (
-              <div className="panel-empty">
+              <div className="panel-empty flex min-h-[180px] flex-col items-center justify-center gap-3 text-sm text-muted">
                 <ListChecks size={24} />
                 {loading ? '正在读取…' : '暂无待办'}
               </div>
@@ -498,30 +524,47 @@ export function LibraryPanel({
             {list
               .filter((t) => !hideDone || !t.done)
               .map((t) => (
-                <article className="task-line" key={t.id}>
+                <article
+                  className="task-line flex min-w-0 items-start gap-2 border-b border-line py-3.5 has-[form]:py-0"
+                  key={t.id}
+                >
                   {editing?.id === t.id ? (
                     form
                   ) : (
                     <>
                       <input
                         type="checkbox"
+                        className="mt-1 size-4 shrink-0"
                         checked={t.done}
                         aria-label={'完成 ' + t.text}
                         onChange={() => void commit(api.todo(t.meetingId, { ...t, done: !t.done }))}
                       />
-                      <div className="task-text">
-                        <strong className={t.done ? 'completed' : ''}>{t.text}</strong>
+                      <div className="task-text min-w-0 flex-1 wrap-anywhere">
+                        <strong
+                          className={`text-sm leading-relaxed font-medium whitespace-pre-wrap ${t.done ? 'completed text-muted line-through' : 'text-fg'}`}
+                        >
+                          {t.text}
+                        </strong>
                         {(t.owner || t.dueDate) && (
-                          <p>{[t.owner, t.dueDate].filter(Boolean).join(' · ')}</p>
+                          <p className="mt-1 text-xs leading-relaxed text-secondary tabular-nums">
+                            {[t.owner, t.dueDate].filter(Boolean).join(' · ')}
+                          </p>
                         )}
                         {(all || t.atMs !== null) && (
                           <button
-                            className="task-link"
+                            className="task-link mt-1.5 flex max-w-full min-w-0 items-start gap-1.5 text-left text-[12.5px] leading-relaxed text-brand-fg hover:underline"
                             title="跳转到来源会议"
                             onClick={() => onJump(t.meetingId, t.atMs)}
                           >
-                            <Crosshair size={12} />
-                            {all && t.meetingTitle} {t.atMs !== null && timestamp(t.atMs)}
+                            <Crosshair className="mt-1 shrink-0" size={12} />
+                            <span className="min-w-0 wrap-anywhere">
+                              {all && t.meetingTitle}{' '}
+                              {t.atMs !== null && (
+                                <span className="whitespace-nowrap tabular-nums">
+                                  {timestamp(t.atMs)}
+                                </span>
+                              )}
+                            </span>
                           </button>
                         )}
                       </div>

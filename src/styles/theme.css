@@ -1,0 +1,124 @@
+/* Keep the WebView theme switch independent of the OS preference chosen in settings. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@theme inline {
+  --font-sans: 'Segoe UI Variable', 'Segoe UI', 'Microsoft YaHei UI', system-ui, sans-serif;
+  --color-canvas: var(--bg-root);
+  --color-surface: var(--bg-surface);
+  --color-elevated: var(--bg-elevated);
+  --color-toolbar: var(--bg-root);
+  --color-card: var(--bg-card);
+  --color-field: var(--bg-input);
+  --color-hover: var(--bg-hover);
+  --color-scrim: var(--bg-backdrop);
+  --color-toast: var(--bg-toast);
+  --color-fg: var(--text-primary);
+  --color-secondary: var(--text-secondary);
+  --color-muted: var(--text-muted);
+  --color-brand: var(--accent);
+  --color-brand-fg: var(--accent-text);
+  --color-brand-hover: var(--accent-hover);
+  --color-brand-soft: var(--accent-soft);
+  --color-brand-border: var(--accent-border);
+  --color-focus: var(--focus);
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-pin: var(--pin);
+  --color-pin-soft: var(--pin-soft);
+  --color-danger: var(--danger);
+  --color-danger-hover: var(--danger-hover);
+  --color-danger-fg: var(--danger-text);
+  --color-danger-soft: var(--danger-soft);
+  --color-success: var(--success);
+  --color-success-fg: var(--success-text);
+  --color-success-soft: var(--success-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-caption: var(--caption-bg);
+  --color-caption-fg: var(--caption-text);
+  --color-interim: var(--caption-interim);
+  --color-caption-line: var(--caption-border);
+}
+
+@layer base {
+  :root,
+  [data-theme='light'] {
+    color-scheme: light;
+    --bg-root: #fff;
+    --bg-surface: #f5f6fa;
+    --bg-elevated: #eceef5;
+    --bg-input: #fff;
+    --bg-card: #fff;
+    --bg-hover: #e8eaf4;
+    --bg-backdrop: rgb(15 23 42 / 38%);
+    --bg-toast: #15192f;
+    --text-primary: #1b2036;
+    --text-secondary: #4e566f;
+    --text-muted: #61677e;
+    --accent: #4945bd;
+    --accent-hover: #3935a2;
+    --accent-text: #413ba7;
+    --accent-border: #cbcafa;
+    --accent-soft: #eaeaff;
+    --focus: #4845bd;
+    --border: #e4e6ef;
+    --border-strong: #cdd0df;
+    --pin: #ac4908;
+    --pin-soft: #fff5e9;
+    --danger: #be2735;
+    --danger-hover: #a51a27;
+    --danger-text: #b91c1c;
+    --danger-soft: #fef2f2;
+    --success: #059669;
+    --success-text: #047857;
+    --success-soft: #ecfdf5;
+    --warn: #d97706;
+    --warn-soft: #fffbeb;
+    --mark-bg: #fef08a;
+    --mark-text: #713f12;
+    --caption-bg: rgb(255 255 255 / 96%);
+    --caption-border: rgb(15 23 42 / 17%);
+    --caption-text: #0f172a;
+    --caption-interim: #3730a3;
+  }
+
+  [data-theme='dark'] {
+    color-scheme: dark;
+    --bg-root: #141521;
+    --bg-surface: #191b2b;
+    --bg-elevated: #25283c;
+    --bg-input: #131521;
+    --bg-card: #1f2235;
+    --bg-hover: #30334c;
+    --bg-backdrop: rgb(4 7 14 / 68%);
+    --bg-toast: #29304a;
+    --text-primary: #f3f4fc;
+    --text-secondary: #bbc0d3;
+    --text-muted: #a1a7be;
+    --accent: #5652cf;
+    --accent-hover: #4842b8;
+    --accent-text: #c3c1ff;
+    --accent-border: #494887;
+    --accent-soft: #2b2b52;
+    --focus: #aaa6ff;
+    --border: #2b2e43;
+    --border-strong: #41445d;
+    --pin: #ffad65;
+    --pin-soft: #37291f;
+    --danger: #be3444;
+    --danger-hover: #a52434;
+    --danger-text: #fecaca;
+    --danger-soft: rgb(239 68 68 / 16%);
+    --success: #10b981;
+    --success-text: #a7f3d0;
+    --success-soft: rgb(16 185 129 / 14%);
+    --warn: #f59e0b;
+    --warn-soft: rgb(245 158 11 / 16%);
+    --mark-bg: rgb(250 204 21 / 28%);
+    --mark-text: #fef08a;
+    --caption-bg: rgb(18 20 34 / 94%);
+    --caption-border: rgb(148 163 184 / 28%);
+    --caption-text: #f8fafc;
+    --caption-interim: #e0e7ff;
+  }
+}

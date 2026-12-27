@@ -35,7 +35,7 @@ export function Playback({ meeting, seek, onPosition, onMark }: Props) {
     if (seek.play) play();
   }, [seek]);
   return (
-    <footer className="playback">
+    <footer className="playback shrink-0 border-t border-line bg-canvas px-3.5 pt-2 pb-3 @min-[626px]:px-5 @min-[626px]:pb-3.5">
       <audio
         ref={audio}
         preload="metadata"
@@ -55,7 +55,7 @@ export function Playback({ meeting, seek, onPosition, onMark }: Props) {
         }}
       />
       {error ? (
-        <div role="alert" className="save-error">
+        <div role="alert" className="save-error flex min-h-9 items-center justify-between gap-3">
           {error}
           <button
             className="link-btn"
@@ -69,19 +69,22 @@ export function Playback({ meeting, seek, onPosition, onMark }: Props) {
         </div>
       ) : (
         <>
-          <div className="scrubber">
+          <div className="scrubber relative flex h-7 items-center">
             <input
+              className="h-4 w-full cursor-pointer accent-brand"
               type="range"
               min={0}
               max={Math.max(duration, 1)}
               step={10}
               value={position}
               aria-label="播放进度"
+              aria-valuetext={stamp(position) + ' / ' + stamp(duration)}
               onChange={(e) => jump(Number(e.target.value))}
             />
             {meeting.bookmarks.map((b) => (
               <button
                 key={b.id}
+                className="absolute top-0 grid h-3 w-4 -translate-x-1/2 place-items-start justify-center rounded-sm before:h-2.5 before:w-1 before:rounded-full before:bg-pin hover:before:w-1.5"
                 title={b.label + ' ' + stamp(b.atMs)}
                 aria-label={'跳转到' + b.label}
                 style={{ left: Math.min(100, (b.atMs / Math.max(1, duration)) * 100) + '%' }}
@@ -89,9 +92,9 @@ export function Playback({ meeting, seek, onPosition, onMark }: Props) {
               />
             ))}
           </div>
-          <div className="transport">
+          <div className="transport flex min-w-0 flex-wrap items-center gap-0.5 @min-[626px]:gap-1.5">
             <button
-              className="play-round"
+              className="play-round grid size-9 shrink-0 place-items-center rounded-full bg-brand text-white transition-colors hover:bg-brand-hover"
               title={playing ? '暂停播放' : '播放录音'}
               onClick={() => (playing ? audio.current?.pause() : play())}
             >
@@ -107,10 +110,11 @@ export function Playback({ meeting, seek, onPosition, onMark }: Props) {
             <button className="icon-btn" title="前进 10 秒" onClick={() => jump(position + 10000)}>
               <RotateCw size={16} />
             </button>
-            <span className="elapsed">
-              {stamp(position)} <span>/ {stamp(duration)}</span>
+            <span className="elapsed mr-auto ml-1 text-[13px] whitespace-nowrap text-fg tabular-nums">
+              {stamp(position)} <span className="text-muted">/ {stamp(duration)}</span>
             </span>
             <select
+              className="min-h-8 rounded-lg border border-transparent bg-surface px-2 py-1 text-[13px] text-secondary hover:border-line-strong"
               aria-label="播放速度"
               value={rate}
               onChange={(e) => {
@@ -126,7 +130,7 @@ export function Playback({ meeting, seek, onPosition, onMark }: Props) {
               ))}
             </select>
             <button
-              className="btn btn-ghost btn-sm"
+              className="btn btn-ghost btn-sm min-h-8 px-1.5 @min-[626px]:px-2.5"
               title="标记当前位置"
               onClick={() => onMark(position)}
             >

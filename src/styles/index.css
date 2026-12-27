@@ -1,0 +1,93 @@
+@import 'tailwindcss' source('../');
+@import './theme.css';
+@import './controls.css';
+
+@layer base {
+  html,
+  body,
+  #root {
+    @apply size-full overflow-hidden;
+  }
+
+  body {
+    @apply bg-canvas font-sans text-sm leading-normal text-fg antialiased;
+  }
+
+  body.caption-mode {
+    @apply bg-transparent;
+  }
+
+  button,
+  select,
+  input:is([type='checkbox'], [type='range']),
+  [role='button'] {
+    @apply cursor-pointer;
+  }
+
+  button,
+  select,
+  a {
+    @apply transition-colors duration-150;
+  }
+
+  button:disabled,
+  select:disabled {
+    @apply cursor-not-allowed opacity-45;
+  }
+
+  :where(button, a, input, textarea, select, [tabindex]):focus-visible {
+    @apply outline-2 outline-offset-2 outline-focus;
+  }
+
+  input,
+  progress {
+    @apply accent-brand;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    @apply text-muted;
+  }
+
+  select {
+    @apply min-w-0 rounded-lg border border-line-strong bg-field px-2 py-1.5 text-[13px] text-secondary;
+  }
+
+  option {
+    @apply bg-field text-fg;
+  }
+
+  ::-webkit-scrollbar {
+    @apply size-1.5;
+  }
+  ::-webkit-scrollbar-thumb {
+    @apply rounded-full bg-muted/25 hover:bg-muted/45;
+  }
+}
+
+@keyframes level {
+  from {
+    transform: scaleY(0.48);
+    opacity: 0.5;
+  }
+  to {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

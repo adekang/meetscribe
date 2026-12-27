@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import socket
 import subprocess
 import time
@@ -16,6 +17,9 @@ OUT = ROOT / "src-tauri/target/qa"
 VERSION = json.loads((ROOT / "src-tauri/tauri.conf.json").read_text(encoding="utf8"))[
     "version"
 ]
+PREVIOUS = os.environ.get("MEETSCRIBE_PREVIOUS_VERSION", "1.5.0")
+if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", PREVIOUS) or PREVIOUS == VERSION:
+    raise ValueError("Supply a previous test version with MEETSCRIBE_PREVIOUS_VERSION")
 if not (QA / "smoke-test").exists():
     raise RuntimeError("Run the regular desktop smoke test first")
 config = json.loads((QA / "settings.json").read_text(encoding="utf8"))
@@ -92,7 +96,7 @@ def run(exe, older):
                 click("软件更新")
                 page.get_by_text("检查更新", exact=True).click()
                 current = call("update_status")["currentVersion"]
-                assert current == ("1.4.99" if older else VERSION), current
+                assert current == (PREVIOUS if older else VERSION), current
                 if not older:
                     phase("current", 35)
                     expect(page.get_by_text("已是最新版本", exact=True)).to_be_visible()
@@ -149,4 +153,4 @@ def run(exe, older):
 
 run(ROOT / "src-tauri/target/debug/meetscribe.exe", False)
 time.sleep(1)
-run(OUT / "update-from-1.4.99.exe", True)
+run(OUT / f"update-from-{PREVIOUS}.exe", True)

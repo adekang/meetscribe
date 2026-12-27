@@ -31,7 +31,37 @@ import type {
   ThemeMode,
 } from '../shared/types';
 
-export type SettingsTab = 'tingwu' | 'llm' | 'audio' | 'appearance' | 'updates';
+const settingsTabs = [
+  { id: 'tingwu', title: '阿里云通义听悟', Icon: Sliders },
+  { id: 'llm', title: 'AI 大模型', Icon: Sparkles },
+  { id: 'audio', title: '音频设备', Icon: Volume2 },
+  { id: 'appearance', title: '外观与常规', Icon: Palette },
+  { id: 'updates', title: '软件更新', Icon: ArrowUpCircle },
+] as const;
+
+export type SettingsTab = (typeof settingsTabs)[number]['id'];
+
+const formStack = 'form-stack flex min-w-0 flex-col gap-3.5';
+const formGrid = 'form-grid-2 grid grid-cols-1 gap-3 @lg/settings:grid-cols-2';
+const field = 'field flex min-w-0 flex-col gap-1.5';
+const fieldLabel = 'field-label text-[13px] font-medium text-secondary';
+const checkField =
+  'checkbox-field flex min-h-6 cursor-pointer items-center gap-2.5 text-[13px] text-fg [&>input]:size-4 [&>input]:shrink-0';
+const revealButton =
+  'secret-toggle absolute right-1 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-md text-muted hover:bg-elevated hover:text-fg';
+
+function ConnectionResult({ result }: { result: ConnectionTestResult }) {
+  const Icon = result.ok ? CheckCircle2 : XCircle;
+  return (
+    <div
+      role="status"
+      className={`test-result flex w-full items-start gap-2 rounded-lg px-3 py-2 text-[13px] leading-5 wrap-anywhere ${result.ok ? 'ok bg-success-soft text-success-fg' : 'err bg-danger-soft text-danger-fg'}`}
+    >
+      <Icon size={15} aria-hidden="true" className="mt-0.5 shrink-0" />
+      <span>{result.message}</span>
+    </div>
+  );
+}
 
 interface SettingsModalProps {
   settings: AppSettings;
@@ -158,51 +188,53 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   return (
-    <div className="modal-backdrop" onClick={handleClose}>
-      <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <div className="modal-title">应用设置</div>
-          <button className="icon-btn-xs" onClick={handleClose} title="关闭 (Esc)">
+    <div
+      className="modal-backdrop fixed inset-0 z-[100] grid place-items-center bg-scrim"
+      onClick={handleClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settings-title"
+        className="modal-dialog @container/settings flex max-h-[88vh] w-[min(700px,92vw)] flex-col overflow-hidden rounded-2xl border border-line-strong bg-surface text-fg shadow-xl"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="modal-header flex shrink-0 items-center justify-between border-b border-line px-5 py-3">
+          <h2 id="settings-title" className="modal-title text-base font-semibold">
+            应用设置
+          </h2>
+          <button
+            className="icon-btn-xs size-8"
+            onClick={handleClose}
+            title="关闭 (Esc)"
+            aria-label="关闭设置"
+          >
             <X size={16} />
           </button>
         </div>
 
-        <div className="modal-tabs">
-          <button
-            className={`modal-tab ${tab === 'tingwu' ? 'active' : ''}`}
-            onClick={() => setTab('tingwu')}
-          >
-            <Sliders size={14} />
-            阿里云通义听悟
-          </button>
-          <button className={`modal-tab ${tab === 'llm' ? 'active' : ''}`} onClick={() => setTab('llm')}>
-            <Sparkles size={14} />
-            AI 大模型
-          </button>
-          <button
-            className={`modal-tab ${tab === 'audio' ? 'active' : ''}`}
-            onClick={() => setTab('audio')}
-          >
-            <Volume2 size={14} />
-            音频设备
-          </button>
-          <button
-            className={`modal-tab ${tab === 'appearance' ? 'active' : ''}`}
-            onClick={() => setTab('appearance')}
-          >
-            <Palette size={14} />
-            外观与常规
-          </button>
-          <button
-            className={tab === 'updates' ? 'modal-tab active' : 'modal-tab'}
-            onClick={() => setTab('updates')}
-          >
-            <ArrowUpCircle size={14} aria-hidden="true" />
-            软件更新
-          </button>
-        </div>
+        <nav
+          className="modal-tabs flex shrink-0 gap-1 overflow-x-auto border-b border-line bg-toolbar px-4 pt-1"
+          aria-label="设置分类"
+        >
+          {settingsTabs.map(({ id, title, Icon }) => (
+            <button
+              key={id}
+              type="button"
+              aria-current={tab === id ? 'page' : undefined}
+              className={`modal-tab inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-[13px] transition-colors focus-visible:-outline-offset-2 ${tab === id ? 'active border-brand font-semibold text-brand-fg' : 'border-transparent text-secondary hover:border-line-strong hover:text-fg'}`}
+              onClick={() => setTab(id)}
+            >
+              <Icon size={15} aria-hidden="true" />
+              {title}
+            </button>
+          ))}
+        </nav>
 
-        <div className="modal-body">
+        <div
+          key={tab}
+          className="modal-body min-h-0 flex-auto overflow-y-auto overscroll-contain px-5 py-4"
+        >
           {tab === 'updates' && (
             <UpdatePanel
               updates={updates}
@@ -212,10 +244,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             />
           )}
           {tab === 'tingwu' && (
-            <div className="form-stack">
-              <div className="form-grid-2">
-                <label className="field">
-                  <span className="field-label">AccessKey ID *</span>
+            <div className={formStack}>
+              <div className={formGrid}>
+                <label className={field}>
+                  <span className={fieldLabel}>AccessKey ID *</span>
                   <input
                     className="input"
                     placeholder="LTAI5t..."
@@ -229,11 +261,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   />
                 </label>
 
-                <label className="field">
-                  <span className="field-label">AccessKey Secret *</span>
-                  <div className="input-secret-wrap">
+                <label className={field}>
+                  <span className={fieldLabel}>AccessKey Secret *</span>
+                  <div className="input-secret-wrap relative min-w-0">
                     <input
-                      className="input"
+                      className="input pr-10"
                       type={showTingwuSecret ? 'text' : 'password'}
                       placeholder="输入 AccessKey Secret"
                       value={draft.tingwu.accessKeySecret}
@@ -246,7 +278,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     />
                     <button
                       type="button"
-                      className="secret-toggle"
+                      className={revealButton}
+                      aria-label={showTingwuSecret ? '隐藏 AccessKey Secret' : '显示 AccessKey Secret'}
+                      aria-pressed={showTingwuSecret}
                       onClick={() => setShowTingwuSecret((v) => !v)}
                     >
                       {showTingwuSecret ? <EyeOff size={14} /> : <Eye size={14} />}
@@ -255,9 +289,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </label>
               </div>
 
-              <div className="form-grid-2">
-                <label className="field">
-                  <span className="field-label">项目 AppKey *</span>
+              <div className={formGrid}>
+                <label className={field}>
+                  <span className={fieldLabel}>项目 AppKey *</span>
                   <input
                     className="input"
                     placeholder="输入 AppKey"
@@ -271,8 +305,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   />
                 </label>
 
-                <label className="field">
-                  <span className="field-label">区域</span>
+                <label className={field}>
+                  <span className={fieldLabel}>区域</span>
                   <select
                     className="input"
                     value={draft.tingwu.region}
@@ -289,9 +323,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </label>
               </div>
 
-              <div className="form-grid-2">
-                <label className="field">
-                  <span className="field-label">识别语种</span>
+              <div className={formGrid}>
+                <label className={field}>
+                  <span className={fieldLabel}>识别语种</span>
                   <select
                     className="input"
                     value={draft.tingwu.sourceLanguage}
@@ -314,8 +348,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </select>
                 </label>
 
-                <label className="field">
-                  <span className="field-label">说话人数（0 自动）</span>
+                <label className={field}>
+                  <span className={fieldLabel}>说话人数（0 自动）</span>
                   <input
                     className="input"
                     type="number"
@@ -335,9 +369,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </label>
               </div>
 
-              <div className="form-grid-2">
-                <label className="field">
-                  <span className="field-label">热词表 ID（可选）</span>
+              <div className={formGrid}>
+                <label className={field}>
+                  <span className={fieldLabel}>热词表 ID（可选）</span>
                   <input
                     className="input"
                     placeholder="PhraseId"
@@ -351,7 +385,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   />
                 </label>
 
-                <label className="checkbox-field align-end">
+                <label className={`${checkField} align-end self-end @lg/settings:min-h-9`}>
                   <input
                     type="checkbox"
                     checked={draft.tingwu.diarizationEnabled}
@@ -366,7 +400,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </label>
               </div>
 
-              <div className="test-row">
+              <div className="test-row flex flex-col items-start gap-2 pt-1">
                 <button
                   className="btn btn-secondary btn-sm"
                   disabled={testingTingwu}
@@ -374,24 +408,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 >
                   {testingTingwu ? '测试中...' : '测试连接'}
                 </button>
-                {tingwuTestResult && (
-                  <div className={`test-result ${tingwuTestResult.ok ? 'ok' : 'err'}`}>
-                    {tingwuTestResult.ok ? <CheckCircle2 size={15} /> : <XCircle size={15} />}
-                    <span>{tingwuTestResult.message}</span>
-                  </div>
-                )}
+                {tingwuTestResult && <ConnectionResult result={tingwuTestResult} />}
               </div>
             </div>
           )}
 
           {tab === 'llm' && (
-            <div className="form-stack">
-              <div className="preset-row">
-                <span className="field-label">快速预设：</span>
+            <div className={formStack}>
+              <div className="preset-row flex flex-wrap items-center gap-2">
+                <span className={fieldLabel}>快速预设</span>
                 {LLM_PRESETS.map((preset) => (
                   <button
                     key={preset.id}
-                    className={`preset-chip ${draft.llm.baseUrl === preset.baseUrl ? 'active' : ''}`}
+                    aria-pressed={draft.llm.baseUrl === preset.baseUrl}
+                    className={`preset-chip rounded-full border px-3 py-1.5 text-xs transition-colors hover:border-brand ${draft.llm.baseUrl === preset.baseUrl ? 'active border-brand bg-brand-soft font-semibold text-brand-fg' : 'border-line-strong bg-card text-secondary hover:text-fg'}`}
                     onClick={() =>
                       setDraft({
                         ...draft,
@@ -409,8 +439,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 ))}
               </div>
 
-              <label className="field">
-                <span className="field-label">Base URL *</span>
+              <label className={field}>
+                <span className={fieldLabel}>Base URL *</span>
                 <input
                   className="input"
                   placeholder="https://api.deepseek.com/v1"
@@ -421,12 +451,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 />
               </label>
 
-              <div className="form-grid-2">
-                <label className="field">
-                  <span className="field-label">API Key *</span>
-                  <div className="input-secret-wrap">
+              <div className={formGrid}>
+                <label className={field}>
+                  <span className={fieldLabel}>API Key *</span>
+                  <div className="input-secret-wrap relative min-w-0">
                     <input
-                      className="input"
+                      className="input pr-10"
                       type={showLlmKey ? 'text' : 'password'}
                       placeholder="sk-..."
                       value={draft.llm.apiKey}
@@ -436,7 +466,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     />
                     <button
                       type="button"
-                      className="secret-toggle"
+                      className={revealButton}
+                      aria-label={showLlmKey ? '隐藏 API Key' : '显示 API Key'}
+                      aria-pressed={showLlmKey}
                       onClick={() => setShowLlmKey((v) => !v)}
                     >
                       {showLlmKey ? <EyeOff size={14} /> : <Eye size={14} />}
@@ -444,8 +476,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                 </label>
 
-                <label className="field">
-                  <span className="field-label">模型名称 *</span>
+                <label className={field}>
+                  <span className={fieldLabel}>模型名称 *</span>
                   <input
                     className="input"
                     placeholder="qwen3.8-max / deepseek-chat"
@@ -457,8 +489,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </label>
               </div>
 
-              <label className="field">
-                <span className="field-label">自定义纪要提示词（可选）</span>
+              <label className={field}>
+                <span className={fieldLabel}>自定义纪要提示词（可选）</span>
                 <textarea
                   className="textarea"
                   rows={4}
@@ -468,7 +500,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 />
               </label>
 
-              <div className="test-row">
+              <div className="test-row flex flex-col items-start gap-2 pt-1">
                 <button
                   className="btn btn-secondary btn-sm"
                   disabled={testingLlm}
@@ -476,28 +508,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 >
                   {testingLlm ? '测试中...' : '测试连接'}
                 </button>
-                {llmTestResult && (
-                  <div className={`test-result ${llmTestResult.ok ? 'ok' : 'err'}`}>
-                    {llmTestResult.ok ? <CheckCircle2 size={15} /> : <XCircle size={15} />}
-                    <span>{llmTestResult.message}</span>
-                  </div>
-                )}
+                {llmTestResult && <ConnectionResult result={llmTestResult} />}
               </div>
             </div>
           )}
 
           {tab === 'audio' && (
-            <div className="form-stack">
-              <div className="device-refresh-row">
-                <span className="field-label">音频设备</span>
+            <div className={formStack}>
+              <div className="device-refresh-row flex items-center justify-between gap-2">
+                <span className={fieldLabel}>音频设备</span>
                 <button className="btn btn-ghost btn-xs" onClick={loadDevices} disabled={loadingDevices}>
-                  <RefreshCw size={12} />
+                  <RefreshCw
+                    size={12}
+                    className={loadingDevices ? 'motion-safe:animate-spin' : undefined}
+                  />
                   {loadingDevices ? '刷新中...' : '刷新'}
                 </button>
               </div>
 
-              <label className="field">
-                <span className="field-label">系统声音（参会者）</span>
+              <label className={field}>
+                <span className={fieldLabel}>系统声音（参会者）</span>
                 <select
                   className="input"
                   value={draft.systemDeviceName}
@@ -512,8 +542,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </select>
               </label>
 
-              <label className="field">
-                <span className="field-label">麦克风（我）</span>
+              <label className={field}>
+                <span className={fieldLabel}>麦克风（我）</span>
                 <select
                   className="input"
                   value={draft.micDeviceName}
@@ -528,8 +558,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </select>
               </label>
 
-              <label className="field">
-                <span className="field-label">默认采集模式</span>
+              <label className={field}>
+                <span className={fieldLabel}>默认采集模式</span>
                 <select
                   className="input"
                   value={draft.captureMode}
@@ -541,7 +571,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </select>
               </label>
 
-              <label className="checkbox-field">
+              <label className={checkField}>
                 <input
                   type="checkbox"
                   checked={draft.saveLocalAudio}
@@ -551,11 +581,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </label>
 
               {draft.saveLocalAudio && (
-                <div className="field">
-                  <span className="field-label">录音保存目录</span>
-                  <div className="dir-picker-row">
+                <div className={field}>
+                  <span className={fieldLabel}>录音保存目录</span>
+                  <div className="dir-picker-row flex min-w-0 flex-wrap items-center gap-2">
                     <input
-                      className="input"
+                      className="input min-w-0 flex-1 basis-48"
+                      aria-label="录音保存目录"
                       placeholder={defaultRecordingsDir || '默认目录'}
                       value={draft.recordingsDir}
                       onChange={(e) => setDraft({ ...draft, recordingsDir: e.target.value })}
@@ -594,7 +625,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               )}
 
-              <label className="checkbox-field">
+              <label className={checkField}>
                 <input
                   type="checkbox"
                   checked={draft.micSilenceGateEnabled}
@@ -606,10 +637,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           )}
 
           {tab === 'appearance' && (
-            <div className="form-stack">
-              <div className="field">
-                <span className="field-label">外观主题</span>
-                <div className="theme-cards-grid">
+            <div className={formStack}>
+              <div className={field}>
+                <span className={fieldLabel}>外观主题</span>
+                <div className="theme-cards-grid grid grid-cols-3 gap-2.5">
                   {(
                     [
                       { id: 'system', label: '跟随系统', icon: Monitor },
@@ -626,10 +657,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <button
                         key={item.id}
                         type="button"
-                        className={`theme-card ${draft.theme === item.id ? 'active' : ''}`}
+                        aria-pressed={draft.theme === item.id}
+                        className={`theme-card rounded-xl border p-3 text-left transition-colors hover:border-brand ${draft.theme === item.id ? 'active border-brand bg-brand-soft text-brand-fg ring-2 ring-brand-soft' : 'border-line-strong bg-card text-fg'}`}
                         onClick={() => handleSelectTheme(item.id)}
                       >
-                        <div className="theme-card-head">
+                        <div className="theme-card-head flex flex-col-reverse items-center justify-between gap-2 text-[13px] font-semibold @md/settings:flex-row">
                           <span>{item.label}</span>
                           <Icon size={16} />
                         </div>
@@ -639,7 +671,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>
 
-              <label className="checkbox-field">
+              <label className={checkField}>
                 <input
                   type="checkbox"
                   checked={draft.minimizeToTray}
@@ -655,7 +687,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   ['globalShortcuts', '启用全局快捷键'],
                 ] as const
               ).map(([key, label]) => (
-                <label className="checkbox-field" key={key}>
+                <label className={checkField} key={key}>
                   <input
                     type="checkbox"
                     checked={draft[key]}
@@ -666,9 +698,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               ))}
               {draft.globalShortcuts && (
                 <>
-                  <label className="inline-fields">
+                  <label className="inline-fields flex-wrap border-t border-line pt-3 text-[13px]">
                     快捷键组合
                     <select
+                      className="select w-auto"
                       value={draft.shortcutShift ? 'shift' : 'base'}
                       onChange={(e) => setDraft({ ...draft, shortcutShift: e.target.value === 'shift' })}
                     >
@@ -676,10 +709,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <option value="shift">Ctrl + Alt + Shift</option>
                     </select>
                   </label>
-                  <div className="keys-grid">
+                  <div className="keys-grid grid grid-cols-1 gap-3 text-xs text-secondary @lg/settings:grid-cols-2">
                     {['R 开始或停止', 'S 暂停或继续', 'M 标记重点', 'C 悬浮字幕'].map((row) => (
-                      <div key={row}>
-                        <kbd>
+                      <div key={row} className="flex flex-wrap items-center gap-2">
+                        <kbd className="whitespace-nowrap rounded-md border border-line-strong bg-card px-2 py-1 font-sans font-medium text-fg">
                           Ctrl + Alt + {draft.shortcutShift && 'Shift + '}
                           {row[0]}
                         </kbd>
@@ -693,13 +726,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           )}
         </div>
 
-        <div className="modal-footer modal-footer-end">
+        <div className="modal-footer modal-footer-end flex shrink-0 items-center justify-end gap-3 border-t border-line px-5 py-3">
           {saveError && (
-            <div role="alert" className="save-error">
+            <div role="alert" className="save-error mr-auto min-w-0">
               {saveError}
             </div>
           )}
-          <div className="modal-footer-actions">
+          <div className="modal-footer-actions flex shrink-0 gap-2">
             <button className="btn btn-ghost" onClick={handleClose}>
               取消
             </button>

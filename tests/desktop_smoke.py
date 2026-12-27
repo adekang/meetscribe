@@ -240,10 +240,76 @@ try:
                 "PASS: playback seek & speed, projects, manual and AI tasks, naming, light/dark/compact",
                 flush=True,
             )
+            # Validate responsive utility classes in the actual WebView, not just DOM text.
+            assert (
+                page.locator(".sidebar").evaluate(
+                    "e=>getComputedStyle(e).containerType"
+                )
+                == "inline-size"
+            )
+            assert (
+                page.locator(".transcript-main").evaluate(
+                    "e=>getComputedStyle(e).containerType"
+                )
+                == "inline-size"
+            )
             click("设置")
-            click("外观与常规")
+            for tab in [
+                "阿里云通义听悟",
+                "AI 大模型",
+                "音频设备",
+                "软件更新",
+                "外观与常规",
+            ]:
+                page.locator(".modal-tabs").get_by_text(tab, exact=True).click()
+                assert page.locator(".modal-dialog").evaluate(
+                    'e=>[e,...e.querySelectorAll(".modal-tabs,.modal-body,.modal-footer")].every(el=>el.scrollWidth<=el.clientWidth+1)'
+                ), tab
             expect(page.get_by_text("启用全局快捷键")).to_be_visible()
+            snap("settings")
             click("取消")
+            page.emulate_media(color_scheme="light", reduced_motion="reduce")
+            click("系统")
+            expect(page.locator("html")).to_have_attribute("data-theme", "light")
+            page.emulate_media(color_scheme="dark", reduced_motion="reduce")
+            expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+            click("深色")
+            print(
+                "PASS: container queries, settings layout and live system theme",
+                flush=True,
+            )
+            # Exercise the separate frameless WebView using only synthetic transcript data.
+            page.get_by_role("button", name="悬浮字幕", exact=True).click()
+            until = time.monotonic() + 10
+            caption = None
+            while time.monotonic() < until:
+                caption = next(
+                    (
+                        p
+                        for c in browser.contexts
+                        for p in c.pages
+                        if "caption" in p.url
+                    ),
+                    None,
+                )
+                if caption:
+                    break
+                page.wait_for_timeout(120)
+            assert caption is not None, "Missing caption WebView"
+            expect(caption.locator(".caption-shell")).to_be_visible()
+            caption.get_by_text("取消置顶", exact=True).click()
+            caption.get_by_text("恢复置顶", exact=True).click()
+            caption.get_by_title("放大字幕字号").click()
+            caption.get_by_title("缩小字幕字号").click()
+            assert caption.locator(".caption-topbar").evaluate(
+                "e=>e.scrollWidth<=e.clientWidth+1"
+            )
+            caption.screenshot(path=OUT / "caption.png")
+            caption.locator(".caption-shell").press("Escape")
+            expect(
+                page.get_by_role("button", name="悬浮字幕", exact=True)
+            ).to_be_visible()
+            print("PASS: floating captions, pinning, size, Esc", flush=True)
             settings = invoke("get_settings")
             assert not any(
                 settings[k]
@@ -305,7 +371,11 @@ try:
             q.fill("")
             page.locator(".meeting-item.active").hover()
             page.locator(".meeting-item.active button").click()
-            page.locator(".meeting-item.active button").click()
+            confirm = page.locator(".meeting-item.active .confirm-danger")
+            assert confirm.evaluate(
+                "e=>e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight<=e.clientHeight+1"
+            )
+            confirm.click()
             expect(page.locator(".meeting-item")).to_have_count(1)
             title("回收站")
             click("恢复")

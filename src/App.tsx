@@ -725,7 +725,9 @@ const MainDesktopApp: React.FC = () => {
   const llmConfigured = Boolean(settings.llm.apiKey.trim());
 
   return (
-    <div className={`app-shell ${resizingSide ? 'resizing' : ''}`}>
+    <div
+      className={`app-shell group/app flex h-screen w-screen overflow-hidden bg-canvas ${resizingSide ? 'resizing cursor-col-resize select-none' : ''}`}
+    >
       {sidebarOpen && (
         <>
           <Sidebar
@@ -875,9 +877,17 @@ const MainDesktopApp: React.FC = () => {
           }}
         />
       )}
-      {dragging && <div className="drop-zone">松开以导入本地音视频</div>}
-      {toast && (
-        <div className="toast-banner" role="status" aria-live="polite">
+      {dragging && (
+        <div className="drop-zone pointer-events-none fixed inset-5 z-[1200] grid place-items-center rounded-2xl border-2 border-dashed border-focus bg-canvas text-lg font-semibold text-brand-fg">
+          松开以导入本地音视频
+        </div>
+      )}
+      {toast && !settingsModal.open && !trash && (
+        <div
+          className="toast-banner pointer-events-none fixed bottom-5 left-1/2 z-[200] max-h-[30vh] max-w-[min(660px,80vw)] -translate-x-1/2 overflow-auto rounded-xl border border-brand-border bg-toast px-4 py-2 text-[13px] wrap-anywhere text-slate-50 shadow-lg group-has-[.playback]/app:bottom-24"
+          role="status"
+          aria-live="polite"
+        >
           {toast}
         </div>
       )}

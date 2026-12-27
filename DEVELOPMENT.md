@@ -32,6 +32,10 @@ python tests/tray_smoke.py --demo
 
 隔离测试完成后，请确认当前终端没有设置 `TAURI_CONFIG`。
 
+## 界面样式
+
+前端使用 Tailwind CSS 4 和官方 Vite 插件。入口是 [index.css](src/styles/index.css)，只扫描应用源码。主题色和暗色变体在 [theme.css](src/styles/theme.css) 维护，按钮、输入框等公共控件在 [controls.css](src/styles/controls.css) 使用组件层定义。布局、状态和容器查询在组件中使用完整的工具类名，运行时尺寸和说话人颜色由 React 传入。调整样式时请同时检查浅色、深色、跟随系统、1000 × 660 窗口和字幕窗口。
+
 ## GitHub Actions 持续集成
 
 向 `master` 推送或提交合并请求时，[Windows CI](https://github.com/adekang/meetscribe/actions/workflows/ci.yml) 会在 Windows 上检查版本、锁文件、TypeScript、前端生产构建、发布脚本、Rust 格式、Clippy 和测试。音视频测试使用合成音轨，普通 CI 不需要任何密钥。
@@ -73,13 +77,13 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml --test signed_release v
 
 ## 在线更新回归
 
-运行普通桌面测试建立隔离配置后，可额外构建一个版本号为 1.4.99 的测试客户端，与 1.5.0 的测试客户端分别检查线上版本。测试客户端禁用最终安装，只验证在线读取、下载与验签、安装确认和录音中拦截。该测试版本号仅用于模拟，正式 1.4 需要手动安装 1.5 一次。
+运行普通桌面测试建立隔离配置后，可额外构建一个版本号为 1.5.0 的测试客户端，与 1.5.1 的测试客户端分别检查线上版本。测试客户端禁用最终安装，只验证在线读取、下载与验签、安装确认和录音中拦截。此处只在隔离测试中覆盖旧版版本号。后续可通过环境变量 MEETSCRIBE_PREVIOUS_VERSION 指定其他旧版。
 
 ```powershell
-$env:TAURI_CONFIG = '{"identifier":"com.meetscribe.qa140","productName":"MeetScribe QA","version":"1.4.99"}'
+$env:TAURI_CONFIG = '{"identifier":"com.meetscribe.qa140","productName":"MeetScribe QA","version":"1.5.0"}'
 try {
   cargo build --manifest-path src-tauri/Cargo.toml --features tauri/custom-protocol
-  Copy-Item -LiteralPath src-tauri/target/debug/meetscribe.exe -Destination src-tauri/target/qa/update-from-1.4.99.exe
+  Copy-Item -LiteralPath src-tauri/target/debug/meetscribe.exe -Destination src-tauri/target/qa/update-from-1.5.0.exe
   $env:TAURI_CONFIG = '{"identifier":"com.meetscribe.qa140","productName":"MeetScribe QA"}'
   cargo build --manifest-path src-tauri/Cargo.toml --features tauri/custom-protocol
 } finally { Remove-Item Env:TAURI_CONFIG }

@@ -136,23 +136,26 @@ export const Sidebar: React.FC<SidebarProps> = ({
   };
 
   return (
-    <aside className="sidebar" style={{ width }}>
-      <div className="sidebar-brand">
-        <div className="brand-left">
+    <aside
+      className="sidebar @container flex h-full shrink-0 flex-col overflow-hidden border-r border-line bg-surface"
+      style={{ width }}
+    >
+      <div className="sidebar-brand flex h-[62px] shrink-0 items-center justify-between gap-2 px-3 @min-[221px]:px-4">
+        <div className="brand-left flex min-w-0 items-center gap-2.5">
           <div className="brand-icon">
             <AudioWaveform size={17} />
           </div>
-          <div className="brand-title">MeetScribe</div>
+          <div className="brand-title text-[17px] font-bold tracking-tight text-fg">MeetScribe</div>
         </div>
         <button className="icon-btn" onClick={onCollapse} title="收起侧边栏">
           <PanelLeftClose size={16} />
         </button>
       </div>
 
-      <div className="sidebar-action">
-        <div className="side-create">
+      <div className="sidebar-action flex flex-col gap-2.5 px-2 pt-1.5 pb-2 @min-[221px]:px-3.5">
+        <div className="side-create grid min-w-0 grid-cols-[1.4fr_1fr] items-center gap-1 @min-[221px]:gap-2">
           <button
-            className="btn btn-primary"
+            className="btn btn-primary min-h-9 px-1.5"
             disabled={!!recordingMeetingId}
             onClick={() => {
               setFilterText('');
@@ -163,7 +166,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <Plus size={16} /> 新建会议
           </button>
           <button
-            className="btn btn-secondary"
+            className="btn btn-secondary min-h-9 px-1.5"
             disabled={mediaBusy || !!recordingMeetingId}
             onClick={onImport}
             title="导入音频或视频"
@@ -172,21 +175,29 @@ export const Sidebar: React.FC<SidebarProps> = ({
             导入
           </button>
         </div>
-        <button className="nav-action" onClick={onTasks}>
+        <button
+          className="nav-action flex min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-[13px] font-medium text-secondary hover:bg-hover hover:text-fg"
+          onClick={onTasks}
+        >
           <ListChecks size={16} />
-          全部待办<span>{total || ''}</span>
+          全部待办<span className="ml-auto tabular-nums">{total || ''}</span>
         </button>
         {meetings.length > 0 && (
-          <div className="sidebar-search">
-            <Search size={12.5} className="muted" />
+          <div className="sidebar-search flex h-9 min-w-0 items-center gap-2 rounded-lg border border-line-strong bg-field px-2.5 transition-shadow focus-within:border-focus focus-within:ring-2 focus-within:ring-brand-soft">
+            <Search size={12.5} className="muted shrink-0" />
             <input
+              className="min-w-0 flex-1 text-[13px] focus-visible:outline-none"
               aria-label="搜索全部会议"
               placeholder="搜索会议、逐字稿、纪要"
               value={filterText}
               onChange={(e) => setFilterText(e.target.value)}
             />
             {filterText && (
-              <button className="icon-btn-xs" onClick={() => setFilterText('')}>
+              <button
+                className="icon-btn-xs"
+                aria-label="清空会议搜索"
+                onClick={() => setFilterText('')}
+              >
                 <X size={11} />
               </button>
             )}
@@ -194,9 +205,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
       </div>
 
-      <div className="library-filter">
+      <div className="library-filter mx-4 my-1 flex min-w-0 items-center gap-1 text-[13px] font-medium text-secondary">
         <FolderClosed size={14} />
-        <select value={project} aria-label="筛选项目" onChange={(e) => setProject(e.target.value)}>
+        <select
+          className="flex-1 truncate border-0 bg-transparent px-1 py-1.5 text-[13px]"
+          value={project}
+          aria-label="筛选项目"
+          onChange={(e) => setProject(e.target.value)}
+        >
           <option value="">全部项目</option>
           <option value="*">未分类</option>
           {projects.map((p) => (
@@ -205,15 +221,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </option>
           ))}
         </select>
-        <span>{filteredMeetings.length}</span>
+        <span className="ml-1.5 text-xs text-muted tabular-nums">{filteredMeetings.length}</span>
       </div>
-      <div className="meeting-list">
+      <div className="meeting-list flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2.5 py-1">
         {query && (searching || failure) ? (
-          <div role="status" className="meeting-empty">
+          <div role="status" className="meeting-empty px-3 py-6 text-center text-[13px] text-muted">
             {failure || '正在搜索…'}
           </div>
         ) : filteredMeetings.length === 0 ? (
-          <div className="meeting-empty">{query ? '未找到结果，试试其他关键词' : '暂无会议记录'}</div>
+          <div className="meeting-empty px-3 py-6 text-center text-[13px] text-muted">
+            {query ? '未找到结果，试试其他关键词' : '暂无会议记录'}
+          </div>
         ) : (
           filteredMeetings.map((m) => {
             const isActive = m.id === activeMeetingId;
@@ -222,7 +240,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             return (
               <div
                 key={m.id}
-                className={`meeting-item ${isActive ? 'active' : ''}`}
+                className={`meeting-item group/meeting shrink-0 cursor-pointer rounded-[10px] p-2.5 transition-colors ${isActive ? 'active bg-brand-soft text-brand-fg' : 'text-fg hover:bg-elevated'}`}
                 tabIndex={0}
                 role="button"
                 aria-current={isActive ? 'true' : undefined}
@@ -234,14 +252,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 }}
                 onClick={() => onSelectMeeting(m.id, hitMap.get(m.id)?.atMs)}
               >
-                <div className="meeting-item-top">
-                  <span className="meeting-item-title" title={m.title}>
-                    {isRecording && <span className="live-dot-sm" />}
+                <div className="meeting-item-top flex min-w-0 items-center justify-between gap-1">
+                  <span
+                    className="meeting-item-title min-w-0 flex-1 truncate text-[13.5px] font-semibold"
+                    title={m.title}
+                  >
+                    {isRecording && <span className="live-dot-sm mr-1.5 align-middle" />}
                     {m.title}
                   </span>
                   {!isRecording && (
                     <button
-                      className={`icon-btn-xs ${isConfirming ? 'confirm-danger' : 'danger-hover'}`}
+                      className={`icon-btn-xs ${isConfirming ? 'confirm-danger' : 'danger-hover opacity-0 group-hover/meeting:opacity-100 group-focus-within/meeting:opacity-100'}`}
                       title={isConfirming ? '再次点击确认删除' : '移入回收站'}
                       onClick={(e) => handleDeleteClick(e, m.id)}
                     >
@@ -250,20 +271,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   )}
                 </div>
                 {query && hitMap.get(m.id)?.snippet && (
-                  <p className="search-snippet">{hitMap.get(m.id)?.snippet}</p>
+                  <p className="search-snippet my-1 truncate text-xs text-secondary">
+                    {hitMap.get(m.id)?.snippet}
+                  </p>
                 )}
-                <div className="meeting-item-meta">
+                <div className="meeting-item-meta mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted tabular-nums">
                   <span>{formatDate(m.createdAt)}</span>
                   <span>·</span>
                   <span>{formatMsToTimestamp(m.durationMs)}</span>
                   {m.utteranceCount > 0 && (
-                    <span className="meta-pill">
+                    <span className="meta-pill inline-flex items-center gap-1 rounded-md bg-elevated px-1.5 py-0.5 text-[11px] text-secondary">
                       <FileText size={10} />
                       {m.utteranceCount}
                     </span>
                   )}
                   {m.summaryCount > 0 && (
-                    <span className="meta-pill accent">
+                    <span className="meta-pill accent inline-flex items-center gap-1 rounded-md bg-brand-soft px-1.5 py-0.5 text-[11px] text-brand-fg">
                       <Sparkles size={10} />
                       {m.summaryCount}
                     </span>
@@ -275,19 +298,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
       </div>
 
-      <div className="sidebar-footer">
+      <div className="sidebar-footer flex shrink-0 flex-col gap-2 border-t border-line px-2 py-3 @min-[221px]:px-3">
         {updateLabel && (
           <button
-            className="update-notice"
+            className="update-notice flex min-w-0 items-center justify-center gap-2 rounded-lg border border-brand-border bg-brand-soft px-2 py-1.5 text-[13px] font-medium text-brand-fg hover:bg-hover"
             onClick={() => onOpenSettings('updates')}
             title="打开软件更新"
           >
             <ArrowUpCircle size={16} aria-hidden="true" />
-            <span>{updateLabel}</span>
+            <span className="truncate">{updateLabel}</span>
           </button>
         )}
         {/* 3-mode Theme Switcher */}
-        <div className="theme-switcher" role="group" aria-label="界面主题">
+        <div
+          className="theme-switcher grid grid-cols-3 gap-0.5 rounded-xl bg-elevated p-1"
+          role="group"
+          aria-label="界面主题"
+        >
           {(
             [
               { id: 'light', label: '浅色', icon: Sun },
@@ -299,7 +326,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
             return (
               <button
                 key={item.id}
-                className={`theme-btn ${themeMode === item.id ? 'active' : ''}`}
+                className={`theme-btn inline-flex min-h-7 items-center justify-center gap-1 rounded-lg text-xs ${themeMode === item.id ? 'active bg-card text-fg shadow-xs' : 'text-secondary hover:text-fg'}`}
+                aria-pressed={themeMode === item.id}
                 onClick={() => onChangeTheme(item.id)}
                 title={`切换为${item.label}模式`}
               >
@@ -310,28 +338,28 @@ export const Sidebar: React.FC<SidebarProps> = ({
           })}
         </div>
 
-        <div className="status-pills">
+        <div className="status-pills grid grid-cols-2 gap-1.5">
           <button
-            className={`status-chip ${tingwuConfigured ? 'ok' : 'warn'}`}
+            className={`status-chip group/status inline-flex min-h-7 items-center justify-center gap-1.5 rounded-lg border border-transparent bg-elevated px-1 text-xs text-secondary hover:border-line-strong ${tingwuConfigured ? 'ok' : 'warn'}`}
             onClick={() => onOpenSettings('tingwu')}
             title={tingwuConfigured ? '阿里云通义听悟已配置（点击修改）' : '点击配置通义听悟 Key'}
           >
-            <span className="dot" />
+            <span className="dot size-1.5 rounded-full bg-warn group-[.ok]/status:bg-success" />
             通义听悟
           </button>
           <button
-            className={`status-chip ${llmConfigured ? 'ok' : 'warn'}`}
+            className={`status-chip group/status inline-flex min-h-7 items-center justify-center gap-1.5 rounded-lg border border-transparent bg-elevated px-1 text-xs text-secondary hover:border-line-strong ${llmConfigured ? 'ok' : 'warn'}`}
             onClick={() => onOpenSettings('llm')}
             title={llmConfigured ? 'AI 大模型已配置（点击修改）' : '点击配置 AI 大模型 Key'}
           >
-            <span className="dot" />
+            <span className="dot size-1.5 rounded-full bg-warn group-[.ok]/status:bg-success" />
             AI 纪要
           </button>
         </div>
 
-        <div className="footer-buttons">
+        <div className="footer-buttons grid grid-cols-[1fr_28px_1fr] items-center gap-0.5 @min-[221px]:grid-cols-[1.2fr_32px_1fr]">
           <button
-            className="btn btn-ghost btn-sm"
+            className="btn btn-ghost btn-sm gap-1 px-0 @min-[221px]:gap-1.5 @min-[221px]:px-1"
             onClick={onOpenRecordingsFolder}
             title="打开本地 WAV 录音目录"
           >
@@ -341,7 +369,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <button className="icon-btn" onClick={onTrash} title="回收站" aria-label="回收站">
             <Trash2 size={15} />
           </button>
-          <button className="btn btn-ghost btn-sm" onClick={() => onOpenSettings('tingwu')}>
+          <button
+            className="btn btn-ghost btn-sm gap-1 px-0 @min-[221px]:gap-1.5 @min-[221px]:px-1"
+            onClick={() => onOpenSettings('tingwu')}
+          >
             <Settings size={14} />
             设置
           </button>

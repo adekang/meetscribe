@@ -14,13 +14,13 @@ function renderInline(text: string): React.ReactNode[] {
     const token = match[0];
     if (token.startsWith('**') && token.endsWith('**')) {
       tokens.push(
-        <strong key={key++} className="md-strong">
+        <strong key={key++} className="md-strong font-semibold text-fg">
           {token.slice(2, -2)}
         </strong>,
       );
     } else if (token.startsWith('`') && token.endsWith('`')) {
       tokens.push(
-        <code key={key++} className="md-inline-code">
+        <code key={key++} className="md-inline-code rounded bg-elevated px-1.5 py-0.5 font-mono text-xs">
           {token.slice(1, -1)}
         </code>,
       );
@@ -64,14 +64,14 @@ export const MarkdownView: React.FC<{ content: string }> = ({ content }) => {
     }
 
     if (/^---+$/.test(trimmed)) {
-      blocks.push(<hr key={key++} className="md-hr" />);
+      blocks.push(<hr key={key++} className="md-hr my-3 border-t border-line" />);
       i++;
       continue;
     }
 
     if (trimmed.startsWith('### ')) {
       blocks.push(
-        <h3 key={key++} className="md-h3">
+        <h3 key={key++} className="md-h3 mt-2.5 mb-1 text-sm font-semibold text-fg">
           {renderInline(trimmed.slice(4))}
         </h3>,
       );
@@ -80,7 +80,7 @@ export const MarkdownView: React.FC<{ content: string }> = ({ content }) => {
     }
     if (trimmed.startsWith('## ')) {
       blocks.push(
-        <h2 key={key++} className="md-h2">
+        <h2 key={key++} className="md-h2 mt-3.5 mb-1.5 text-[15px] font-bold text-brand-fg">
           {renderInline(trimmed.slice(3))}
         </h2>,
       );
@@ -89,7 +89,7 @@ export const MarkdownView: React.FC<{ content: string }> = ({ content }) => {
     }
     if (trimmed.startsWith('# ')) {
       blocks.push(
-        <h1 key={key++} className="md-h1">
+        <h1 key={key++} className="md-h1 mt-3 mb-1.5 text-base font-bold text-fg">
           {renderInline(trimmed.slice(2))}
         </h1>,
       );
@@ -107,12 +107,18 @@ export const MarkdownView: React.FC<{ content: string }> = ({ content }) => {
         i++;
       }
       blocks.push(
-        <div key={key++} className="md-table-wrap">
-          <table className="md-table">
+        <div key={key++} className="md-table-wrap my-2 max-w-full overflow-x-auto overscroll-x-contain">
+          <table className="md-table w-full border-collapse text-left text-xs leading-relaxed">
             <thead>
               <tr>
                 {headers.map((h, idx) => (
-                  <th key={idx}>{renderInline(h)}</th>
+                  <th
+                    key={idx}
+                    scope="col"
+                    className="min-w-20 border border-line-strong bg-elevated px-2 py-1.5 text-left font-semibold text-fg"
+                  >
+                    {renderInline(h)}
+                  </th>
                 ))}
               </tr>
             </thead>
@@ -120,7 +126,9 @@ export const MarkdownView: React.FC<{ content: string }> = ({ content }) => {
               {rows.map((row, rIdx) => (
                 <tr key={rIdx}>
                   {headers.map((_, cIdx) => (
-                    <td key={cIdx}>{renderInline(row[cIdx] ?? '')}</td>
+                    <td key={cIdx} className="border border-line-strong px-2 py-1.5 align-top">
+                      {renderInline(row[cIdx] ?? '')}
+                    </td>
                   ))}
                 </tr>
               ))}
@@ -139,7 +147,7 @@ export const MarkdownView: React.FC<{ content: string }> = ({ content }) => {
         i++;
       }
       blocks.push(
-        <ul key={key++} className="md-ul">
+        <ul key={key++} className="md-ul mt-1.5 mb-2 list-disc space-y-1 pl-5 marker:text-muted">
           {items.map((item, idx) => (
             <li key={idx}>{renderInline(item)}</li>
           ))}
@@ -156,7 +164,7 @@ export const MarkdownView: React.FC<{ content: string }> = ({ content }) => {
         i++;
       }
       blocks.push(
-        <ol key={key++} className="md-ol">
+        <ol key={key++} className="md-ol mt-1.5 mb-2 list-decimal space-y-1 pl-5 marker:text-secondary">
           {items.map((item, idx) => (
             <li key={idx}>{renderInline(item)}</li>
           ))}
@@ -173,7 +181,10 @@ export const MarkdownView: React.FC<{ content: string }> = ({ content }) => {
         i++;
       }
       blocks.push(
-        <blockquote key={key++} className="md-quote">
+        <blockquote
+          key={key++}
+          className="md-quote my-2 border-l-[3px] border-brand pl-2.5 text-secondary"
+        >
           {renderInline(quoteLines.join(' '))}
         </blockquote>,
       );
@@ -195,11 +206,15 @@ export const MarkdownView: React.FC<{ content: string }> = ({ content }) => {
       i++;
     }
     blocks.push(
-      <p key={key++} className="md-p">
+      <p key={key++} className="md-p my-1.5">
         {renderInline(paraLines.join(' '))}
       </p>,
     );
   }
 
-  return <div className="md-body">{blocks}</div>;
+  return (
+    <div className="md-body min-w-0 text-[13px] leading-[1.75] wrap-anywhere text-fg [&>:first-child]:mt-0 [&>:last-child]:mb-0">
+      {blocks}
+    </div>
+  );
 };

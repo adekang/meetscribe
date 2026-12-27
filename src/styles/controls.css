@@ -1,0 +1,97 @@
+/* Only controls shared across features belong here. Utilities in JSX can override these defaults. */
+@layer components {
+  .btn,
+  .icon-btn,
+  .icon-btn-xs {
+    @apply inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg whitespace-nowrap font-medium;
+  }
+  .btn {
+    @apply border border-transparent px-3 py-1.5 text-[13px] leading-5 text-fg;
+  }
+  .btn-primary {
+    @apply bg-brand text-white shadow-xs enabled:hover:bg-brand-hover;
+  }
+  .btn-secondary {
+    @apply border-line-strong bg-field enabled:hover:bg-hover;
+  }
+  .btn-ghost {
+    @apply text-secondary enabled:hover:bg-elevated enabled:hover:text-fg;
+  }
+  .btn-danger {
+    @apply bg-danger text-white enabled:hover:bg-danger-hover;
+  }
+  .btn-accent,
+  .icon-btn.active {
+    @apply border-brand-border bg-brand-soft text-brand-fg;
+  }
+  .btn-sm {
+    @apply px-2.5 py-1 text-[12.5px];
+  }
+  .btn-xs {
+    @apply rounded-md px-2 py-0.5 text-xs;
+  }
+  .btn-full {
+    @apply w-full;
+  }
+  .btn-icon {
+    @apply px-2;
+  }
+  .icon-btn {
+    @apply size-8 text-secondary enabled:hover:bg-elevated enabled:hover:text-fg;
+  }
+  .icon-btn-xs {
+    @apply h-6 min-w-6 gap-1 rounded-md px-1 text-xs text-muted enabled:hover:bg-hover enabled:hover:text-fg;
+  }
+  .icon-btn-xs.danger-hover:enabled:hover {
+    @apply bg-danger-soft text-danger-fg;
+  }
+  .icon-btn-xs.confirm-danger {
+    @apply bg-danger px-2 text-white enabled:hover:bg-danger-hover enabled:hover:text-white;
+  }
+  .link-btn {
+    @apply rounded px-1 py-0.5 text-[13px] font-medium text-brand-fg enabled:hover:underline;
+  }
+  .link-btn.subtle {
+    @apply font-normal text-secondary;
+  }
+
+  .input,
+  .textarea,
+  .select {
+    @apply w-full min-w-0 rounded-lg border border-line-strong bg-field px-2.5 py-2 text-[13px] leading-5 text-fg transition-shadow focus:border-focus focus:ring-2 focus:ring-brand-soft focus:outline-none;
+  }
+  .textarea {
+    @apply resize-y;
+  }
+  .inline-fields {
+    @apply flex min-w-0 items-center gap-2;
+  }
+  .inline-fields .input {
+    @apply flex-1;
+  }
+  .save-error {
+    @apply p-1 text-[13px] wrap-anywhere text-danger-fg;
+  }
+  .time-link {
+    @apply inline-flex shrink-0 items-center gap-1 rounded px-1 py-0.5 text-xs tabular-nums text-pin hover:underline;
+  }
+  .brand-icon {
+    @apply grid size-8 shrink-0 place-items-center rounded-[10px] bg-brand text-white;
+  }
+  .live-dot-sm {
+    @apply inline-block size-[7px] shrink-0 animate-pulse rounded-full bg-red-500;
+  }
+  .muted {
+    @apply text-muted;
+  }
+  .typing-caret {
+    @apply ml-0.5 inline-block h-[1em] w-0.5 animate-[blink_1s_infinite] bg-current align-middle;
+  }
+  .pane-resizer {
+    @apply relative z-20 -mx-0.5 w-[5px] shrink-0 cursor-col-resize after:absolute after:inset-y-0 after:left-1/2 after:w-px after:-translate-x-1/2 after:bg-line after:transition-colors;
+  }
+  .pane-resizer:hover::after,
+  .pane-resizer.active::after {
+    @apply w-0.5 bg-brand;
+  }
+}
