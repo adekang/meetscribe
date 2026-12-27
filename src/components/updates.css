@@ -1,0 +1,142 @@
+.updates {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 4px 2px;
+}
+.updates-heading,
+.release-heading,
+.updates-status,
+.install-actions,
+.download-progress > div,
+.update-ok,
+.update-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.updates-heading {
+  gap: 12px;
+}
+.updates-heading .brand-icon {
+  height: 42px;
+  width: 42px;
+  border-radius: 12px;
+}
+.updates-name {
+  flex: 1;
+}
+.updates-name h2 {
+  font-size: 18px;
+  font-weight: 650;
+  margin-bottom: 2px;
+}
+.updates-name > span,
+.updates-status,
+.download-progress > div,
+.install-actions > span {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.updates-status:empty {
+  display: none;
+}
+.updates-status {
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.updates-status > span:not(.update-ok) {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.update-ok {
+  color: var(--success-text);
+  font-size: 13px;
+  gap: 5px;
+}
+.release-details {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-strong);
+}
+.release-heading,
+.download-progress > div {
+  justify-content: space-between;
+}
+.release-heading h3 {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.release-notes {
+  max-height: 168px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.7;
+}
+.download-progress progress {
+  width: 100%;
+  display: block;
+  height: 8px;
+  margin-bottom: 8px;
+}
+.download-progress div {
+  font-variant-numeric: tabular-nums;
+}
+.update-error {
+  padding: 10px 12px;
+  background: var(--danger-soft);
+  color: var(--danger-text);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  border-radius: 8px;
+}
+.install-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.install-actions span {
+  margin-right: auto;
+}
+.updates .checkbox-field {
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.update-notice {
+  justify-content: center;
+  border: 1px solid var(--accent-border);
+  border-radius: 8px;
+  padding: 8px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 13px;
+  font-weight: 550;
+}
+.update-notice:hover {
+  background: var(--bg-hover);
+}
+.update-notice span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.update-notice svg,
+.update-ok {
+  flex-shrink: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .update-spinner {
+    animation: update-spin 1.4s linear infinite;
+  }
+  @keyframes update-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+}

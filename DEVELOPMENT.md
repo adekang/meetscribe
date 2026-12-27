@@ -1,0 +1,87 @@
+# MeetScribe 本地开发与发布
+
+## 开发与测试
+
+```powershell
+pnpm install --frozen-lockfile
+pnpm typecheck
+pnpm build
+cargo test --manifest-path src-tauri/Cargo.toml
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+pnpm tauri:dev
+```
+
+运行完整媒体测试需要 FFmpeg 生成合成测试音轨。程序本身不依赖 FFmpeg。
+
+```powershell
+$env:FFMPEG = uv run --no-project --with imageio-ffmpeg python -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())"
+cargo test --manifest-path src-tauri/Cargo.toml -- --include-ignored --skip validate_staged_installers
+```
+
+桌面端测试使用独立标识 `com.meetscribe.qa140` 和合成数据，依赖 Python Playwright、psutil 与系统 WebView2。关闭运行中的测试版后执行。测试会重置专用 QA 配置和测试会议。不要将个人数据放入该目录。
+
+```powershell
+pnpm build
+$env:TAURI_CONFIG = '{"identifier":"com.meetscribe.qa140","productName":"MeetScribe QA"}'
+try { cargo build --manifest-path src-tauri/Cargo.toml --features tauri/custom-protocol }
+finally { Remove-Item Env:TAURI_CONFIG }
+python tests/desktop_smoke.py
+python tests/tray_smoke.py
+python tests/tray_smoke.py --demo
+```
+
+隔离测试完成后，请确认当前终端没有设置 `TAURI_CONFIG`。
+
+## GitHub Actions 持续集成
+
+向 `master` 推送或提交合并请求时，[Windows CI](https://github.com/adekang/meetscribe/actions/workflows/ci.yml) 会在 Windows 上检查版本、锁文件、TypeScript、前端生产构建、发布脚本、Rust 格式、Clippy 和测试。音视频测试使用合成音轨，普通 CI 不需要任何密钥。
+
+## 发布正式版
+
+1. 在 `package.json`、`src-tauri/Cargo.toml` 和 `src-tauri/tauri.conf.json` 中填入相同且高于当前正式版的三段式版本号。运行一次 `cargo check --manifest-path src-tauri/Cargo.toml` 更新 Cargo.lock，新增 `release-notes/<版本号>.md`。变更需合并到 `master`。
+2. 确认工作区干净，当前提交与远程 `master` 一致，CI 通过。需要演练时，从 [Windows release](https://github.com/adekang/meetscribe/actions/workflows/release.yml) 的 Run workflow 选择 `master`。演练会编译安装程序，用一次性密钥签名并执行 Tauri 验签测试，不使用正式密钥，不上传或发布文件。
+3. 从仓库根目录运行以下 PowerShell 命令。**推送版本标签会触发公开发布**。
+
+```powershell
+git fetch origin master --tags
+if ($LASTEXITCODE -ne 0) { throw "同步失败" }
+if ((git status --porcelain) -or ((git rev-parse HEAD) -ne (git rev-parse origin/master))) { throw "请先同步 master 并提交全部改动" }
+node .github/check-version.mjs
+if ($LASTEXITCODE -ne 0) { throw "版本或更新说明不一致" }
+$version = (Get-Content -Raw src-tauri/tauri.conf.json | ConvertFrom-Json).version
+git tag -a "v$version" -m "MeetScribe $version"
+if ($LASTEXITCODE -ne 0) { throw "请检查标签是否已存在" }
+git push origin "refs/tags/v$version"
+```
+
+工作流会核验仓库、版本、标签指向和最新正式版，再运行 CI、构建 Windows x64 NSIS 和 MSI 安装包、签名并生成 `latest.json`。只有发布任务具有仓库写权限。先上传草稿，核对五个附件的 SHA-256 摘要，全部通过后才将其设为最新正式版。流程拒绝覆盖相同或更高版本。若发布时网络中断，优先重跑失败的发布任务，复用该次已验签的制品。重新构建可能改变文件摘要，脚本会拒绝混用不同构建的文件。
+
+正式版从 GitHub `release` 环境读取 `TAURI_SIGNING_PRIVATE_KEY`，仅对匹配 `v*.*.*` 的标签开放，只有签名步骤接收密钥。默认密钥无额外口令。保留离线加密备份，切勿提交到仓库、日志或 Actions 制品。已安装客户端依赖同一公钥。Tauri 更新签名和 Windows Authenticode 证书用途不同。
+
+稳定更新地址为 https://github.com/adekang/meetscribe/releases/latest/download/latest.json 。分叉项目发布前需要使用自己的密钥和更新仓库，修改应用标识、工作流和发布脚本内的仓库限制、更新配置及对应测试。
+
+## 本地打包
+
+无需密钥的本机安装测试可运行 `pnpm exec tauri build --ci --config .github/unsigned.json -- --locked`。正式签名的本机构建使用 `pnpm tauri:build`，默认从 `%USERPROFILE%\.tauri\meetscribe\updater.key` 查找密钥和同名的 `.pub` 文件。此命令只生成本地制品，不上传。发布材料检查可用以下命令。
+
+```powershell
+node --test scripts/github-release.test.mjs
+python -m unittest discover -s scripts -p "test_*.py"
+python scripts/publish_github.py --verify-only
+cargo test --locked --manifest-path src-tauri/Cargo.toml --test signed_release validate_staged_installers -- --ignored
+```
+
+## 在线更新回归
+
+运行普通桌面测试建立隔离配置后，可额外构建一个版本号为 1.4.99 的测试客户端，与 1.5.0 的测试客户端分别检查线上版本。测试客户端禁用最终安装，只验证在线读取、下载与验签、安装确认和录音中拦截。该测试版本号仅用于模拟，正式 1.4 需要手动安装 1.5 一次。
+
+```powershell
+$env:TAURI_CONFIG = '{"identifier":"com.meetscribe.qa140","productName":"MeetScribe QA","version":"1.4.99"}'
+try {
+  cargo build --manifest-path src-tauri/Cargo.toml --features tauri/custom-protocol
+  Copy-Item -LiteralPath src-tauri/target/debug/meetscribe.exe -Destination src-tauri/target/qa/update-from-1.4.99.exe
+  $env:TAURI_CONFIG = '{"identifier":"com.meetscribe.qa140","productName":"MeetScribe QA"}'
+  cargo build --manifest-path src-tauri/Cargo.toml --features tauri/custom-protocol
+} finally { Remove-Item Env:TAURI_CONFIG }
+python tests/update_smoke.py
+```

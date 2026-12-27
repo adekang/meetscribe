@@ -1,0 +1,49 @@
+name: Windows CI
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/windows-setup
+      - name: Check release metadata
+        run: node .github/check-version.mjs
+      - name: Type-check React and TypeScript
+        run: pnpm typecheck
+      - name: Build frontend
+        run: pnpm build
+      - name: Test packaging and publication guards
+        shell: pwsh
+        run: |
+          node --test scripts/github-release.test.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s scripts -p 'test_*.py'
+      - name: Check Rust formatting
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+      - name: Run Clippy
+        run: cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+      - name: Generate synthetic media fixtures and run tests
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check --only-binary=:all: imageio-ffmpeg==0.8.2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:FFMPEG = python -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked --manifest-path src-tauri/Cargo.toml -- --include-ignored --skip validate_staged_installers

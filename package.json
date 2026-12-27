@@ -1,0 +1,32 @@
+{
+  "name": "meetscribe",
+  "version": "1.5.0",
+  "description": "Windows 实时会议逐字稿、多说话人区分与 AI 会议纪要桌面应用（Tauri v2 + 阿里云通义听悟 + OpenAI 兼容大模型）",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "repository": "github:adekang/meetscribe",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "tauri": "tauri",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "node scripts/build-updates.mjs"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "~2.12.0",
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.5.0",
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^4.4.1",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5"
+  }
+}

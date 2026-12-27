@@ -1,0 +1,242 @@
+"""Native Windows tray lifecycle test. Requires the QA debug binary and psutil."""
+
+import ctypes as ct
+from ctypes import wintypes as wt
+import json
+import os
+from pathlib import Path
+import subprocess
+import time
+import sys
+
+import psutil
+
+EXE = Path(__file__).resolve().parents[1] / "src-tauri/target/debug/meetscribe.exe"
+QA = Path(os.environ["APPDATA"]) / "com.meetscribe.qa140"
+image = EXE.read_bytes()
+if b"com.meetscribe.qa140" not in image or any(
+    "com.meetscribe.app".encode(codec) in image for codec in ("utf-8", "utf-16-le")
+):
+    raise RuntimeError("Use the isolated com.meetscribe.qa140 debug binary only")
+del image
+if QA.exists() and not (QA / "smoke-test").exists():
+    raise RuntimeError("Refusing to use an unmarked QA profile")
+settings = QA / "settings.json"
+if settings.exists():
+    prefs = json.loads(settings.read_text(encoding="utf-8-sig"))
+    if (
+        not prefs.get("minimizeToTray", True)
+        or prefs.get("meetingDetection")
+        or prefs.get("globalShortcuts")
+        or prefs.get("autoStart")
+    ):
+        raise RuntimeError("Use a QA profile with only minimizeToTray enabled")
+if any(
+    p.info["name"].lower() == "meetscribe.exe"
+    for p in psutil.process_iter(["name"])
+    if p.info["name"]
+):
+    raise RuntimeError("Close other instances before testing")
+
+user = ct.WinDLL("user32", use_last_error=True)
+callback_type = ct.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
+user.EnumWindows.argtypes = (callback_type, wt.LPARAM)
+user.GetWindowThreadProcessId.argtypes = (wt.HWND, ct.POINTER(wt.DWORD))
+user.IsWindowVisible.argtypes = (wt.HWND,)
+user.GetWindowTextW.argtypes = (wt.HWND, wt.LPWSTR, ct.c_int)
+user.PostMessageW.argtypes = (wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM)
+
+
+def visible(pid):
+    found = []
+
+    @callback_type
+    def inspect(hwnd, _):
+        owner = wt.DWORD()
+        user.GetWindowThreadProcessId(hwnd, ct.byref(owner))
+        if owner.value == pid and user.IsWindowVisible(hwnd):
+            title = ct.create_unicode_buffer(256)
+            user.GetWindowTextW(hwnd, title, len(title))
+            if "MeetScribe" in title.value:
+                found.append(hwnd)
+        return True
+
+    user.EnumWindows(inspect, 0)
+    return found
+
+
+def start(*args):
+    return subprocess.Popen(
+        [str(EXE), *args], cwd=EXE.parent, creationflags=subprocess.CREATE_NO_WINDOW
+    )
+
+
+def wait_until(check, description):
+    until = time.monotonic() + 14
+    while time.monotonic() < until:
+        if primary.poll() is not None:
+            raise RuntimeError(f"Primary exited during {description}")
+        value = check()
+        if value:
+            return value
+        time.sleep(0.12)
+    raise TimeoutError(description)
+
+
+def webviews():
+    found = []
+    for child in root.children(recursive=True):
+        try:
+            if child.name().lower() == "msedgewebview2.exe":
+                found.append(child.pid)
+        except psutil.NoSuchProcess:
+            pass  # WebView shutdown may race enumeration.
+    return found
+
+
+def wake():
+    secondary = start()
+    try:
+        assert secondary.wait(timeout=12) == 0
+    finally:
+        if secondary.poll() is None:
+            secondary.terminate()
+            secondary.wait(timeout=5)
+    windows = wait_until(lambda: visible(primary.pid), "secondary launch")
+    assert len(windows) == 1
+    wait_until(webviews, "WebView startup")
+    print(
+        "wake",
+        "pid",
+        primary.pid,
+        "hwnd",
+        windows[0],
+        "secondary exited",
+        secondary.returncode,
+        flush=True,
+    )
+    return windows[0]
+
+
+def send_close(hwnd):
+    if hwnd not in visible(primary.pid):
+        raise RuntimeError("Window no longer belongs to the test process")
+    if not user.PostMessageW(hwnd, 0x0010, 0, 0):
+        raise ct.WinError(ct.get_last_error())
+    wait_until(
+        lambda: not visible(primary.pid) and not webviews(),
+        "close and release WebViews",
+    )
+    print(
+        "tray",
+        "pid",
+        primary.pid,
+        "windows",
+        visible(primary.pid),
+        "webviews",
+        webviews(),
+        flush=True,
+    )
+
+
+# An optional WebView2 test reopens a paused demo and asserts that final
+# sentences also reach disk with no WebView resident. Scope CDP to this QA process.
+
+demo = "--demo" in sys.argv
+if demo:
+    import socket
+    import urllib.request
+    from playwright.sync_api import sync_playwright
+
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = (
+        f"--remote-debugging-port={port} --remote-debugging-address=127.0.0.1 --mute-audio"
+    )
+    endpoint = f"http://127.0.0.1:{port}"
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+    def attach(pw):
+        def active():
+            try:
+                with opener.open(endpoint + "/json/list", timeout=0.3) as reply:
+                    return any(
+                        "tauri.localhost" in p.get("url", "") for p in json.load(reply)
+                    )
+            except OSError:
+                return False
+
+        wait_until(active, "QA WebView")
+        browser = pw.chromium.connect_over_cdp(endpoint, timeout=6000)
+        page = next(
+            p for c in browser.contexts for p in c.pages if "tauri.localhost" in p.url
+        )
+        page.set_default_timeout(5000)
+        return page
+
+    def status(page):
+        return page.evaluate(
+            '() => window.__TAURI_INTERNALS__.invoke("get_recording_status")'
+        )
+
+    def check_demo():
+        with sync_playwright() as pw:
+            first = wake()
+            page = attach(pw)
+            page.get_by_text("模拟演示", exact=True).click()
+            page.get_by_text("暂停", exact=True).click()
+            page.get_by_text("继续", exact=True).wait_for()
+            initial = status(page)
+            assert initial["state"] == "paused"
+            send_close(first)
+            second = wake()
+            page = attach(pw)
+            page.get_by_text("继续", exact=True).wait_for()
+            assert initial == status(page)
+            page.get_by_text("继续", exact=True).click()
+            page.get_by_text("暂停", exact=True).wait_for()
+            send_close(second)
+            path = QA / "meetings" / (initial["meetingId"] + ".json")
+            wait_until(
+                lambda: len(json.loads(path.read_text(encoding="utf-8"))["utterances"])
+                >= 2,
+                "background demo on disk",
+            )
+            assert not webviews()
+            third = wake()
+            page = attach(pw)
+            page.get_by_text("暂停", exact=True).wait_for()
+            assert status(page)["meetingId"] == initial["meetingId"]
+            page.locator(".utterance-row").nth(1).wait_for()
+            page.get_by_text("停止", exact=True).click()
+            page.get_by_text("模拟演示", exact=True).wait_for()
+            assert status(page)["state"] == "idle"
+            send_close(third)
+            print("PASS: paused restore, tray-only demo writing, resume and stop")
+
+
+primary = start("--startup")
+try:
+    root = psutil.Process(primary.pid)
+    time.sleep(2.5)
+    assert primary.poll() is None and not visible(primary.pid) and not webviews()
+    print(
+        "silent startup",
+        primary.pid,
+        "windows",
+        visible(primary.pid),
+        "webviews",
+        webviews(),
+        flush=True,
+    )
+    if demo:
+        check_demo()
+    else:
+        send_close(wake())
+        send_close(wake())
+finally:
+    if primary.poll() is None:
+        primary.terminate()
+        primary.wait(timeout=5)
+    print("test process exited", primary.poll() is not None, flush=True)
