@@ -50,6 +50,7 @@ pub struct MeetingStore {
     pub recordings_dir: PathBuf,
     trash_dir: PathBuf,
     personal_path: PathBuf,
+    review_path: PathBuf,
     io_lock: Mutex<()>,
 }
 
@@ -65,6 +66,7 @@ impl MeetingStore {
             recordings_dir,
             trash_dir,
             personal_path: base_dir.join("personal-todos.json"),
+            review_path: base_dir.join("task-reviews.json"),
             io_lock: Mutex::new(()),
         }
     }
@@ -107,6 +109,47 @@ impl MeetingStore {
         fs::write(&temp, raw).map_err(|e| format!("写入个人待办失败：{e}"))?;
         fs::rename(&temp, &self.personal_path).map_err(|e| format!("保存个人待办失败：{e}"))?;
         Ok(items)
+    }
+
+    fn read_reviews_locked(
+        &self,
+    ) -> Result<std::collections::BTreeMap<String, crate::models::TaskReview>, String> {
+        match fs::read(&self.review_path) {
+            Ok(raw) => {
+                serde_json::from_slice(&raw).map_err(|_| "复盘文件无法解析，已保留原文件".into())
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Default::default()),
+            Err(err) => Err(format!("读取复盘失败：{err}")),
+        }
+    }
+    pub fn reviews(
+        &self,
+    ) -> Result<std::collections::BTreeMap<String, crate::models::TaskReview>, String> {
+        let _guard = self.io_lock.lock().unwrap();
+        self.read_reviews_locked()
+    }
+    pub fn save_review(
+        &self,
+        key: String,
+        mut review: crate::models::TaskReview,
+    ) -> Result<crate::models::TaskReview, String> {
+        let _guard = self.io_lock.lock().unwrap();
+        if review.rating > 5 {
+            return Err("评分须在 0 到 5 之间".into());
+        }
+        let mut notes = self.read_reviews_locked()?;
+        review.notes = review.notes.trim().to_owned();
+        review.next_steps = review.next_steps.trim().to_owned();
+        if review.rating == 0 && review.notes.is_empty() && review.next_steps.is_empty() {
+            notes.remove(&key);
+        } else {
+            notes.insert(key, review.clone());
+        }
+        let tmp = self.review_path.with_extension("json.tmp");
+        let bytes = serde_json::to_vec_pretty(&notes).map_err(|e| e.to_string())?;
+        fs::write(&tmp, bytes).map_err(|e| format!("写入复盘失败：{e}"))?;
+        fs::rename(&tmp, &self.review_path).map_err(|e| format!("保存复盘失败：{e}"))?;
+        Ok(review)
     }
 
     pub fn resolve_recordings_dir(&self, custom_dir: &str) -> PathBuf {
@@ -673,10 +716,20 @@ pub fn export_meeting_markdown(meeting: &MeetingRecord) -> String {
             if !t.due_date.is_empty() {
                 out.push_str(&format!(" · {}", t.due_date));
             }
+            if let Some(rule) = &t.repeat {
+                out.push_str(&format!(" · {}", rule.label()));
+            }
             if let Some(at) = t.at_ms {
                 out.push_str(&format!(" · [{}]", format_ms_timestamp(at)));
             }
             out.push('\n');
+            for child in &t.subtasks {
+                out.push_str(&format!(
+                    "  - [{}] {}\n",
+                    if child.done { "x" } else { " " },
+                    child.text
+                ));
+            }
         }
         out.push('\n');
     }

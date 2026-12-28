@@ -39,6 +39,12 @@ python tests/tray_smoke.py --demo
 
 `pnpm test:tasks` 覆盖时间边界、排序、组合筛选和来源。桌面测试还会验证在没有会议时创建个人待办、会议移入回收站与恢复、跨页跳转、编辑和取消。所有桌面测试只使用隔离 QA 配置及模拟数据。
 
+### 1.7 规划与复盘
+
+[周期引擎](src-tauri/src/planner.rs) 同时供个人和会议任务调用，处理本地自然日、短月、闰年、去重以及撤销。一次保存会将本期和下一期写进同一文件。前端通过同一引擎获取下期预览与可见日历日期，预览不落盘。复盘笔记按本地日期和周期分开，独立存入 `task-reviews.json`，读取失败不会覆盖原文件。
+
+[日期与复盘测试](tests/tasks.test.mjs) 覆盖周一边界、4–6 行月历、当地午夜、逾期口径和清单导出。[桌面验收](tests/planner_smoke.py) 由 `tests/desktop_smoke.py` 在专用测试配置中调用，验证清单编辑、循环和撤销、日历选日、日周切换、重载及报告复制，不需要实际会议。
+
 ## 界面样式
 
 前端使用 Tailwind CSS 4 和官方 Vite 插件。入口是 [index.css](src/styles/index.css)，只扫描应用源码。主题色和暗色变体在 [theme.css](src/styles/theme.css) 维护，按钮、输入框等公共控件在 [controls.css](src/styles/controls.css) 使用组件层定义。布局、状态和容器查询在组件中使用完整的工具类名，运行时尺寸和说话人颜色由 React 传入。调整样式时请同时检查浅色、深色、跟随系统、1000 × 660 窗口和字幕窗口。
@@ -84,13 +90,13 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml --test signed_release v
 
 ## 在线更新回归
 
-运行普通桌面测试建立隔离配置后，可额外构建一个版本号为 1.5.1 的测试客户端，与 1.6.0 的测试客户端分别检查线上版本。测试客户端禁用最终安装，只验证在线读取、下载与验签、安装确认和录音中拦截。此处只在隔离测试中覆盖旧版版本号。后续可通过环境变量 MEETSCRIBE_PREVIOUS_VERSION 指定其他旧版。
+运行普通桌面测试建立隔离配置后，可额外构建一个版本号为 1.6.0 的测试客户端，与 1.7.0 的测试客户端分别检查线上版本。测试客户端禁用最终安装，只验证在线读取、下载与验签、安装确认和录音中拦截。此处只在隔离测试中覆盖旧版版本号。后续可通过环境变量 MEETSCRIBE_PREVIOUS_VERSION 指定其他旧版。
 
 ```powershell
-$env:TAURI_CONFIG = '{"identifier":"com.meetscribe.qa140","productName":"MeetScribe QA","version":"1.5.1"}'
+$env:TAURI_CONFIG = '{"identifier":"com.meetscribe.qa140","productName":"MeetScribe QA","version":"1.6.0"}'
 try {
   cargo build --manifest-path src-tauri/Cargo.toml --features tauri/custom-protocol
-  Copy-Item -LiteralPath src-tauri/target/debug/meetscribe.exe -Destination src-tauri/target/qa/update-from-1.5.1.exe
+  Copy-Item -LiteralPath src-tauri/target/debug/meetscribe.exe -Destination src-tauri/target/qa/update-from-1.6.0.exe
   $env:TAURI_CONFIG = '{"identifier":"com.meetscribe.qa140","productName":"MeetScribe QA"}'
   cargo build --manifest-path src-tauri/Cargo.toml --features tauri/custom-protocol
 } finally { Remove-Item Env:TAURI_CONFIG }

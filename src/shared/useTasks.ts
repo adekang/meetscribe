@@ -1,7 +1,15 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { tauriApi } from '../api/tauriApi';
 import { dateKey, emptyFilters, groupTasks, meetingTask, personalTask, type TaskFilters } from './tasks';
-import type { MeetingListItem, MeetingRecord, PersonalTodo, Task } from './types';
+import type {
+  CalendarMode,
+  MeetingListItem,
+  MeetingRecord,
+  PersonalTodo,
+  ReviewPeriod,
+  Task,
+  TaskPage,
+} from './types';
 
 const api = tauriApi.library;
 function useToday() {
@@ -40,6 +48,16 @@ export function useTasks(
   const savingRef = useRef(false);
   const readId = useRef(0);
   const today = useToday();
+  const [page, setPage] = useState<TaskPage>('list');
+  const [calendarMode, setCalendarMode] = useState<CalendarMode>('month');
+  const [reviewPeriod, setReviewPeriod] = useState<ReviewPeriod>('day');
+  const [pinnedDate, setPinnedDate] = useState<string | null>(null);
+  const selectedDate = pinnedDate ?? today;
+  const selectDate = useCallback((d: string) => setPinnedDate(d === today ? null : d), [today]);
+  const toPage = useCallback((p: TaskPage) => {
+    setPage(p);
+    if (p !== 'list') setFilters((f) => (f.view === 'all' ? f : { ...f, view: 'all' }));
+  }, []);
   const deferredFilters = useDeferredValue(filters);
   const reload = useCallback(async () => {
     const id = ++readId.current;
@@ -106,6 +124,7 @@ export function useTasks(
             ? await api.removeTodo(meetingId, todo.id)
             : await api.todo(meetingId, todo);
           onUpdate(record);
+          return record.todos;
         } else {
           const updated = remove
             ? await api.deletePersonal(todo.id)
@@ -114,6 +133,7 @@ export function useTasks(
           setPersonal(updated);
           setLoading(false);
           setError('');
+          return updated;
         }
       } finally {
         savingRef.current = false;
@@ -126,8 +146,24 @@ export function useTasks(
   const changeTask = useCallback(
     (task: Task, remove = false) => {
       void mutate(task, remove)
-        .then(() => {
-          if (remove) notify('已删除待办');
+        .then((saved) => {
+          if (remove) {
+            notify('已删除待办');
+            return;
+          }
+          if (!task.repeat) return;
+          const current = saved.find((t) => t.id === task.id);
+          if (!current) return;
+          if (task.done && !task.nextOccurrenceId) {
+            const next = saved.find((t) => t.id === current.nextOccurrenceId);
+            if (next) notify('已完成，下一期 ' + next.dueDate);
+          } else if (!task.done && task.nextOccurrenceId && task.completedAt != null) {
+            notify(
+              current.nextOccurrenceId
+                ? '已恢复本期，保留已修改的下一期'
+                : '已恢复本期，已撤回未改动的下一期',
+            );
+          }
         })
         .catch((e) => notify(String(e)));
     },
@@ -135,6 +171,15 @@ export function useTasks(
   );
   return {
     tasks,
+    page,
+    toPage,
+    calendarMode,
+    setCalendarMode,
+    reviewPeriod,
+    setReviewPeriod,
+    selectedDate,
+    pinDate: setPinnedDate,
+    selectDate,
     open,
     projects,
     owners,

@@ -17,7 +17,7 @@ OUT = ROOT / "src-tauri/target/qa"
 VERSION = json.loads((ROOT / "src-tauri/tauri.conf.json").read_text(encoding="utf8"))[
     "version"
 ]
-PREVIOUS = os.environ.get("MEETSCRIBE_PREVIOUS_VERSION", "1.5.1")
+PREVIOUS = os.environ.get("MEETSCRIBE_PREVIOUS_VERSION", "1.6.0")
 if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", PREVIOUS) or PREVIOUS == VERSION:
     raise ValueError("Supply a previous test version with MEETSCRIBE_PREVIOUS_VERSION")
 if not (QA / "smoke-test").exists():

@@ -185,6 +185,27 @@ export interface Bookmark {
   label: string;
 }
 export type Priority = 'none' | 'low' | 'medium' | 'high';
+export type Frequency = 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'yearly';
+export interface RepeatRule {
+  frequency: Frequency;
+  interval: number;
+  until: string;
+  anchorDay: number;
+}
+export interface Subtask {
+  id: string;
+  text: string;
+  done: boolean;
+}
+export type ReviewPeriod = 'day' | 'week';
+export interface TaskReview {
+  rating: number;
+  notes: string;
+  nextSteps: string;
+}
+export type TaskPage = 'list' | 'calendar' | 'review';
+export type CalendarMode = 'month' | 'week';
+
 export interface Todo {
   id: string;
   text: string;
@@ -195,6 +216,10 @@ export interface Todo {
   priority: Priority;
   sourceUtteranceId: string | null;
   completedAt: number | null;
+  createdAt: number | null;
+  subtasks: Subtask[];
+  repeat: RepeatRule | null;
+  nextOccurrenceId: string | null;
 }
 export interface PersonalTodo extends Todo {
   project: string;

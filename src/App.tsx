@@ -686,9 +686,10 @@ const MainDesktopApp: React.FC = () => {
     task.project = board.filters.project ?? '';
     task.owner = board.filters.owner ?? '';
     if (board.filters.priority !== 'all') task.priority = board.filters.priority;
-    if (board.filters.view === 'today') task.dueDate = board.today;
+    if (board.page === 'calendar') task.dueDate = board.selectedDate;
+    else if (board.filters.view === 'today') task.dueDate = board.today;
     setTaskDraft({ task, chooseSource: true });
-  }, [board.filters, board.today]);
+  }, [board.filters, board.today, board.selectedDate, board.page]);
   // Global keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -724,6 +725,9 @@ const MainDesktopApp: React.FC = () => {
   const saveDraft = async (task: Task) => {
     await board.mutate(task);
     if (taskMode) {
+      if (!task.id && board.page === 'calendar' && task.dueDate) board.selectDate(task.dueDate);
+      if (!task.id && (board.page === 'review' || (board.page === 'calendar' && !task.dueDate)))
+        board.toPage('list');
       const f = board.filters;
       if (
         !task.id &&

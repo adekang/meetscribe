@@ -269,6 +269,45 @@ impl Priority {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Frequency {
+    Daily,
+    Weekdays,
+    Weekly,
+    Monthly,
+    Yearly,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepeatRule {
+    pub frequency: Frequency,
+    pub interval: u32,
+    #[serde(default)]
+    pub until: String,
+    // Keep January 31 → February 28 → March 31 on the original day of month.
+    #[serde(default)]
+    pub anchor_day: u32,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Subtask {
+    pub id: String,
+    pub text: String,
+    pub done: bool,
+    pub closed_with_parent: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TaskReview {
+    pub rating: u8,
+    pub notes: String,
+    pub next_steps: String,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Todo {
@@ -281,6 +320,11 @@ pub struct Todo {
     pub priority: Priority,
     pub source_utterance_id: Option<String>,
     pub completed_at: Option<i64>,
+    pub created_at: Option<i64>,
+    pub subtasks: Vec<Subtask>,
+    pub repeat: Option<RepeatRule>,
+    pub next_occurrence_id: Option<String>,
+    pub spawned_from: Option<String>,
 }
 
 /// A standalone task has its own project. Meeting tasks always inherit theirs.

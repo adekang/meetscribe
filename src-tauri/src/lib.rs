@@ -5,6 +5,7 @@ mod llm;
 mod media;
 mod mock;
 mod models;
+mod planner;
 mod session;
 mod storage;
 mod tingwu;
@@ -840,6 +841,10 @@ pub fn run() {
             library::delete_bookmark,
             library::save_todo,
             library::delete_todo,
+            planner::preview_next_due,
+            planner::project_occurrences,
+            planner::get_task_review,
+            planner::save_task_review,
             library::list_personal_todos,
             library::save_personal_todo,
             library::delete_personal_todo,

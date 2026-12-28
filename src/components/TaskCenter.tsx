@@ -1,3 +1,7 @@
+import { TaskCheck, Checklist } from './TaskChecklist';
+import { TaskCalendar } from './TaskCalendar';
+import { TaskReviewView } from './TaskReviewView';
+import { CalendarDays, BookOpenCheck, List } from 'lucide-react';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import {
   AlarmClock,
@@ -73,8 +77,11 @@ export function TaskNavigation({ board }: { board: TaskBoard }) {
               type="button"
               className={navLink}
               aria-label={bucketName[view]}
-              aria-pressed={filters.view === view}
-              onClick={() => change({ view })}
+              aria-pressed={board.page === 'list' && filters.view === view}
+              onClick={() => {
+                board.toPage('list');
+                change({ view });
+              }}
             >
               <Icon size={15} className={view === 'all' ? 'text-secondary' : colors[view]} />
               <span className="truncate">{bucketName[view]}</span>
@@ -176,14 +183,7 @@ function CenterRow({
         ' task-line rounded-lg border-b border-line py-3 hover:bg-surface focus-within:bg-surface [content-visibility:auto] [contain-intrinsic-size:auto_70px]'
       }
     >
-      <input
-        className="size-4 shrink-0 justify-self-center rounded accent-brand"
-        type="checkbox"
-        aria-label={'完成 ' + task.text}
-        checked={task.done}
-        disabled={board.saving}
-        onChange={() => board.changeTask({ ...task, done: !task.done })}
-      />
+      <TaskCheck task={task} board={board} className="justify-self-center" />
       <div className="min-w-0">
         <button
           type="button"
@@ -222,6 +222,7 @@ function CenterRow({
             </span>
           )}
         </div>
+        <Checklist task={task} board={board} />
       </div>
       <span
         className="hidden truncate text-[13px] text-secondary @min-[920px]:block"
@@ -294,17 +295,36 @@ export function TaskCenter({
       aria-label="待办中心"
     >
       <div className="shrink-0 border-b border-line">
-        <div className="mx-auto flex w-full max-w-[1240px] items-center gap-3 px-5 pt-5 pb-4 @min-[850px]:px-8">
+        <div className="mx-auto flex w-full max-w-[1240px] flex-wrap items-center gap-3 px-5 pt-4 pb-3 @min-[850px]:px-8">
           {!sidebarOpen && (
             <button className="icon-btn" title="展开侧边栏" onClick={expand}>
               <PanelLeftOpen size={17} />
             </button>
           )}
           <h1 className="truncate text-[21px] font-semibold tracking-tight">{label}</h1>
-          <span className="text-[13px] text-muted tabular-nums">
+          <span className="hidden text-[13px] text-muted tabular-nums @min-[940px]:inline">
             {f.view === 'all' ? result.open + ' 项未完成' : result.groups[f.view].length + ' 项'}
           </span>
-          <div className="ml-auto flex items-center gap-3">
+          <div className="flex gap-0.5 rounded-xl bg-elevated p-1" role="group" aria-label="待办视图">
+            {(
+              [
+                ['list', '列表', List],
+                ['calendar', '日历', CalendarDays],
+                ['review', '复盘', BookOpenCheck],
+              ] as const
+            ).map(([mode, name, Icon]) => (
+              <button
+                key={mode}
+                aria-pressed={board.page === mode}
+                className="inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[13px] font-medium text-secondary hover:text-fg aria-pressed:bg-card aria-pressed:text-brand-fg aria-pressed:shadow-xs @min-[900px]:px-3"
+                onClick={() => board.toPage(mode)}
+              >
+                <Icon size={14} />
+                {name}
+              </button>
+            ))}
+          </div>
+          <div className="ml-auto flex items-center gap-2">
             {recordingLabel && (
               <button
                 className="btn btn-sm border-danger-soft bg-danger-soft text-danger-fg"
@@ -399,84 +419,92 @@ export function TaskCenter({
           </button>
         </div>
       )}
-      <div ref={scroll} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        <div className="mx-auto flex min-h-full w-full max-w-[1240px] flex-col px-5 pt-3 pb-8 @min-[850px]:px-8">
-          {visible.length === 0 ? (
-            <div
-              role="status"
-              className="m-auto flex max-w-[380px] flex-col items-center gap-3 px-4 py-12 text-center"
-            >
-              <div className="mb-1 grid size-14 place-items-center rounded-2xl bg-brand-soft text-brand-fg">
-                <ListChecks size={27} />
-              </div>
-              <h2 className="text-base font-semibold">
-                {loading
-                  ? '正在读取待办…'
-                  : error
-                    ? '暂时无法显示个人待办'
-                    : filtered
-                      ? '没有符合条件的待办'
-                      : '还没有待办'}
-              </h2>
-              {!loading &&
-                !error &&
-                (filtered ? (
-                  <button className="link-btn" onClick={clear}>
-                    查看全部待办
-                  </button>
-                ) : (
-                  <button className="btn btn-secondary" onClick={newTask}>
-                    <Plus size={15} />
-                    添加第一条待办
-                  </button>
-                ))}
-            </div>
-          ) : (
-            <>
-              <div className={rowGrid + ' py-1.5 text-xs font-medium text-muted'}>
-                <span />
-                <span>待办事项</span>
-                <span className="hidden @min-[920px]:block">项目</span>
-                <span>负责人</span>
-                <span>截止日期</span>
-                <span>优先级</span>
-                <span className="text-right">操作</span>
-              </div>
-              {visible.map((key) => {
-                const group = result.groups[key];
-                const hidden =
-                  collapsed[key] ??
-                  (key === 'completed' && f.view === 'all' && result.open > 0 && !f.search.trim());
-                return (
-                  <section key={key} data-group={key} className="mt-3 first:mt-0">
-                    <button
-                      type="button"
-                      className="flex w-full items-center gap-2 rounded-lg bg-surface px-2.5 py-2 text-[13px] font-semibold hover:bg-hover"
-                      aria-expanded={!hidden}
-                      onClick={() => setCollapsed((prev) => ({ ...prev, [key]: !hidden }))}
-                    >
-                      {hidden ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
-                      <span className={colors[key]}>{bucketName[key]}</span>
-                      <span className="text-xs font-medium text-muted tabular-nums">{group.length}</span>
+      {board.page === 'calendar' ? (
+        <TaskCalendar board={board} edit={edit} jump={jump} newTask={newTask} />
+      ) : board.page === 'review' ? (
+        <TaskReviewView board={board} edit={edit} jump={jump} />
+      ) : (
+        <div ref={scroll} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          <div className="mx-auto flex min-h-full w-full max-w-[1240px] flex-col px-5 pt-3 pb-8 @min-[850px]:px-8">
+            {visible.length === 0 ? (
+              <div
+                role="status"
+                className="m-auto flex max-w-[380px] flex-col items-center gap-3 px-4 py-12 text-center"
+              >
+                <div className="mb-1 grid size-14 place-items-center rounded-2xl bg-brand-soft text-brand-fg">
+                  <ListChecks size={27} />
+                </div>
+                <h2 className="text-base font-semibold">
+                  {loading
+                    ? '正在读取待办…'
+                    : error
+                      ? '暂时无法显示个人待办'
+                      : filtered
+                        ? '没有符合条件的待办'
+                        : '还没有待办'}
+                </h2>
+                {!loading &&
+                  !error &&
+                  (filtered ? (
+                    <button className="link-btn" onClick={clear}>
+                      查看全部待办
                     </button>
-                    {!hidden &&
-                      group.map((t) => (
-                        <CenterRow
-                          key={taskKey(t)}
-                          task={t}
-                          board={board}
-                          edit={edit}
-                          jump={jump}
-                          bucket={key}
-                        />
-                      ))}
-                  </section>
-                );
-              })}
-            </>
-          )}
+                  ) : (
+                    <button className="btn btn-secondary" onClick={newTask}>
+                      <Plus size={15} />
+                      添加第一条待办
+                    </button>
+                  ))}
+              </div>
+            ) : (
+              <>
+                <div className={rowGrid + ' py-1.5 text-xs font-medium text-muted'}>
+                  <span />
+                  <span>待办事项</span>
+                  <span className="hidden @min-[920px]:block">项目</span>
+                  <span>负责人</span>
+                  <span>截止日期</span>
+                  <span>优先级</span>
+                  <span className="text-right">操作</span>
+                </div>
+                {visible.map((key) => {
+                  const group = result.groups[key];
+                  const hidden =
+                    collapsed[key] ??
+                    (key === 'completed' && f.view === 'all' && result.open > 0 && !f.search.trim());
+                  return (
+                    <section key={key} data-group={key} className="mt-3 first:mt-0">
+                      <button
+                        type="button"
+                        className="flex w-full items-center gap-2 rounded-lg bg-surface px-2.5 py-2 text-[13px] font-semibold hover:bg-hover"
+                        aria-expanded={!hidden}
+                        onClick={() => setCollapsed((prev) => ({ ...prev, [key]: !hidden }))}
+                      >
+                        {hidden ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+                        <span className={colors[key]}>{bucketName[key]}</span>
+                        <span className="text-xs font-medium text-muted tabular-nums">
+                          {group.length}
+                        </span>
+                      </button>
+                      {!hidden &&
+                        group.map((t) => (
+                          <CenterRow
+                            key={taskKey(t)}
+                            task={t}
+                            board={board}
+                            edit={edit}
+                            jump={jump}
+                            bucket={key}
+                          />
+                        ))}
+                    </section>
+                  );
+                })}
+              </>
+            )}
+          </div>
         </div>
-      </div>
+      )}
     </main>
   );
 }

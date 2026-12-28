@@ -28,6 +28,7 @@ if QA.exists():
 QA.mkdir(exist_ok=True)
 (QA / "smoke-test").touch()
 (QA / "personal-todos.json").unlink(missing_ok=True)
+(QA / "task-reviews.json").unlink(missing_ok=True)
 for folder in ["meetings", "trash", "recordings"]:
     (QA / folder).mkdir(exist_ok=True)
     for file in (QA / folder).glob("mtg-*"):
@@ -153,9 +154,9 @@ try:
         else:
             raise RuntimeError("WebView2 did not expose a local QA endpoint")
         browser = pw.chromium.connect_over_cdp(endpoint, timeout=6000)
-        page = next(
-            p for c in browser.contexts for p in c.pages if "tauri.localhost" in p.url
-        )
+        context=browser.contexts[0]
+        page=context.pages[0] if context.pages else context.wait_for_event("page", timeout=8000)
+        page.wait_for_url("**://tauri.localhost/**", timeout=8000)
         page.set_default_timeout(6000)
         page.on("pageerror", lambda err: print("PAGE ERROR", err))
         page.on(
@@ -414,6 +415,9 @@ try:
             from task_center_smoke import exercise_task_center
 
             exercise_task_center(page, mid, invoke, snap)
+            from planner_smoke import exercise_planner
+
+            exercise_planner(page, mid, invoke, snap)
         except Exception:
             snap("failure")
             print(page.locator("body").inner_text()[:640], flush=True)

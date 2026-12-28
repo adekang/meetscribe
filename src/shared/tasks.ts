@@ -53,7 +53,10 @@ export function dateKey(d: Date) {
 export function plusDays(day: string, days: number) {
   const [year, month, date] = day.split('-').map(Number);
   // Calendar days, not 24-hour intervals or UTC dates, including at DST and year boundaries.
-  return dateKey(new Date(year, month - 1, date + days, 12));
+  const local = new Date(0);
+  local.setHours(12, 0, 0, 0);
+  local.setFullYear(year, month - 1, date + days);
+  return dateKey(local);
 }
 
 export function taskBucket(task: Todo, today: string, end = plusDays(today, 7)): Bucket {
@@ -80,6 +83,10 @@ export function newTask(m?: SourceMeeting): Task {
     atMs: null,
     sourceUtteranceId: null,
     completedAt: null,
+    createdAt: null,
+    subtasks: [],
+    repeat: null,
+    nextOccurrenceId: null,
     meetingId: m?.id ?? null,
     meetingTitle: m?.title ?? '',
     project: m?.project ?? '',
@@ -112,7 +119,9 @@ export function taskMatches(t: Task, f: TaskFilters, words = searchWords(f.searc
   if (f.owner !== null && t.owner !== f.owner) return false;
   if (f.priority !== 'all' && t.priority !== f.priority) return false;
   if (!words.length) return true;
-  const haystack = [t.text, t.meetingTitle, t.owner, t.project].join(' ').toLowerCase();
+  const haystack = [t.text, t.meetingTitle, t.owner, t.project, ...t.subtasks.map((s) => s.text)]
+    .join(' ')
+    .toLowerCase();
   return words.every((word) => haystack.includes(word));
 }
 
@@ -137,12 +146,12 @@ export function groupTasks(tasks: Task[], filters: TaskFilters, today: string) {
     completed: [],
   };
   const words = searchWords(filters.search);
-  let total = 0;
+  const matched: Task[] = [];
   for (const task of tasks) {
     if (!taskMatches(task, filters, words)) continue;
     groups[taskBucket(task, today, end)].push(task);
-    total++;
+    matched.push(task);
   }
   for (const b of buckets) groups[b].sort(compareTasks);
-  return { groups, total, open: total - groups.completed.length };
+  return { groups, matched, total: matched.length, open: matched.length - groups.completed.length };
 }

@@ -32,6 +32,7 @@ Thumbs.db
 .tauri/
 settings.json
 personal-todos.json
+task-reviews.json
 meetings/
 recordings/
 trash/

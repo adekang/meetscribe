@@ -2,10 +2,11 @@ use crate::llm::library_completion;
 use crate::models::{Bookmark, LlmSettings, MeetingListItem, MeetingRecord, PersonalTodo, Todo};
 use crate::storage::{resolve_speaker_name, MeetingStore};
 use crate::AppState;
-use chrono::{Local, NaiveDate, TimeZone};
+use chrono::{Local, TimeZone};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, State};
+#[cfg(test)]
 use uuid::Uuid;
 
 type RecordResult = Result<MeetingRecord, String>;
@@ -75,49 +76,11 @@ pub(crate) fn delete_bookmark(
 }
 
 fn valid_date(date: &str) -> bool {
-    date.is_empty() || (date.len() == 10 && NaiveDate::parse_from_str(date, "%Y-%m-%d").is_ok())
-}
-
-// Both stores use the same validation and completion semantics. The native side
-// owns IDs, completion times and the original location of an existing task.
-fn prepare_todo(todo: &mut Todo, previous: Option<&Todo>) -> Result<(), String> {
-    todo.text = todo.text.trim().to_owned();
-    todo.owner = todo.owner.trim().to_owned();
-    todo.due_date = todo.due_date.trim().to_owned();
-    if todo.text.is_empty() {
-        return Err("待办事项不能为空".into());
-    }
-    if !valid_date(&todo.due_date) {
-        return Err("截止日期无效，请使用 YYYY-MM-DD".into());
-    }
-    if let Some(old) = previous {
-        todo.at_ms = old.at_ms;
-        todo.source_utterance_id
-            .clone_from(&old.source_utterance_id);
-    } else if todo.id.is_empty() {
-        todo.id = Uuid::new_v4().to_string();
-    } else {
-        return Err("待办已不存在，请刷新后重试".into());
-    }
-    todo.completed_at = if !todo.done {
-        None
-    } else if let Some(old) = previous.filter(|t| t.done) {
-        old.completed_at
-    } else {
-        Some(chrono::Utc::now().timestamp_millis())
-    };
-    Ok(())
+    date.is_empty() || crate::planner::parse_day(date).is_ok()
 }
 
 fn apply_todo(record: &mut MeetingRecord, mut todo: Todo) -> Result<(), String> {
-    let existing = record
-        .todos
-        .iter_mut()
-        .find(|t| t.id == todo.id && !todo.id.is_empty());
-    prepare_todo(&mut todo, existing.as_deref())?;
-    if let Some(t) = existing {
-        *t = todo;
-    } else {
+    if todo.id.is_empty() {
         if let Some(source) = &todo.source_utterance_id {
             let u = record
                 .utterances
@@ -126,25 +89,15 @@ fn apply_todo(record: &mut MeetingRecord, mut todo: Todo) -> Result<(), String> 
                 .ok_or("来源发言已不存在")?;
             todo.at_ms = Some(u.start_ms);
         }
-        record.todos.push(todo);
     }
-    Ok(())
+    crate::planner::upsert(&mut record.todos, todo)
 }
 
 fn apply_personal(items: &mut Vec<PersonalTodo>, mut task: PersonalTodo) -> Result<(), String> {
     task.project = project_name(&task.project)?;
-    let existing = items
-        .iter_mut()
-        .find(|t| t.todo.id == task.todo.id && !task.todo.id.is_empty());
-    prepare_todo(&mut task.todo, existing.as_ref().map(|t| &t.todo))?;
     task.todo.at_ms = None;
     task.todo.source_utterance_id = None;
-    if let Some(t) = existing {
-        *t = task;
-    } else {
-        items.push(task);
-    }
-    Ok(())
+    crate::planner::upsert(items, task)
 }
 
 #[tauri::command]
@@ -169,14 +122,9 @@ pub(crate) fn delete_personal_todo(
     todo_id: String,
 ) -> Result<Vec<PersonalTodo>, String> {
     let _permit = state.task_permit()?;
-    state.meeting_store.edit_personal(|items| {
-        let i = items
-            .iter()
-            .position(|t| t.todo.id == todo_id)
-            .ok_or("待办已不存在")?;
-        items.remove(i);
-        Ok(())
-    })
+    state
+        .meeting_store
+        .edit_personal(|items| crate::planner::remove(items, &todo_id))
 }
 
 #[tauri::command]
@@ -188,15 +136,9 @@ pub(crate) fn save_todo(state: State<'_, AppState>, id: String, todo: Todo) -> R
 #[tauri::command]
 pub(crate) fn delete_todo(state: State<'_, AppState>, id: String, todo_id: String) -> RecordResult {
     let _permit = state.task_permit()?;
-    state.meeting_store.update(&id, |m| {
-        let i = m
-            .todos
-            .iter()
-            .position(|t| t.id == todo_id)
-            .ok_or("待办已不存在")?;
-        m.todos.remove(i);
-        Ok(())
-    })
+    state
+        .meeting_store
+        .update(&id, |m| crate::planner::remove(&mut m.todos, &todo_id))
 }
 
 #[derive(Serialize)]
@@ -245,6 +187,13 @@ fn search_record(m: &MeetingRecord, query: &str) -> Option<SearchHit> {
         }
     }
     for task in &m.todos {
+        if let Some(text) = task
+            .subtasks
+            .iter()
+            .find_map(|child| excerpt(&child.text, query))
+        {
+            return hit(text, task.at_ms);
+        }
         if let Some(text) = excerpt(
             &format!("{} {} {}", task.text, task.owner, task.due_date),
             query,

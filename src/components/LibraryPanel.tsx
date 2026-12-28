@@ -1,3 +1,4 @@
+import { Checklist, TaskCheck } from './TaskChecklist';
 import { ConfirmRemove, PrioritySelect } from './TaskControls';
 import { compareTasks, fromBookmark, meetingTask, newTask } from '../shared/tasks';
 import type { TaskBoard } from '../shared/useTasks';
@@ -404,20 +405,14 @@ export function LibraryPanel({
                   className="task-line flex min-w-0 items-start gap-2 border-b border-line py-3.5"
                   key={t.id}
                 >
-                  <input
-                    type="checkbox"
-                    className="mt-1 size-4 shrink-0"
-                    checked={t.done}
-                    aria-label={'完成 ' + t.text}
-                    disabled={board.saving}
-                    onChange={() => board.changeTask({ ...t, done: !t.done })}
-                  />
+                  <TaskCheck task={t} board={board} className="mt-1" />
                   <div className="task-text min-w-0 flex-1 wrap-anywhere">
                     <strong
                       className={`text-sm leading-relaxed font-medium whitespace-pre-wrap ${t.done ? 'completed text-muted line-through' : 'text-fg'}`}
                     >
                       {t.text}
                     </strong>
+                    <Checklist task={t} board={board} />
                     <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-secondary">
                       <PrioritySelect task={t} disabled={board.saving} save={board.changeTask} />
                       {t.owner && (

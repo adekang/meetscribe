@@ -5,6 +5,9 @@ import type {
   Bookmark,
   Todo,
   PersonalTodo,
+  RepeatRule,
+  ReviewPeriod,
+  TaskReview,
   SearchHit,
   MediaProgress,
   AudioDeviceList,
@@ -71,6 +74,16 @@ export const tauriApi = {
       invoke<string | null>('pick_recordings_dir', { initialDir: initialDir ?? null }),
     openRecordingsFolder: (customDir?: string) =>
       invoke<string>('open_recordings_folder', { customDir: customDir ?? null }),
+  },
+  planner: {
+    nextDue: (dueDate: string, repeat: RepeatRule) =>
+      invoke<string | null>('preview_next_due', { schedule: { dueDate, repeat } }),
+    project: (schedules: { dueDate: string; repeat: RepeatRule }[], from: string, to: string) =>
+      invoke<string[][]>('project_occurrences', { schedules, from, to }),
+    review: (period: ReviewPeriod, date: string) =>
+      invoke<{ review: TaskReview; days: [string, TaskReview][] }>('get_task_review', { period, date }),
+    saveReview: (period: ReviewPeriod, date: string, review: TaskReview) =>
+      invoke<TaskReview>('save_task_review', { period, date, review }),
   },
   library: {
     trash: () => invoke<MeetingListItem[]>('list_trash'),
