@@ -60,7 +60,7 @@ enum Action {
     Recordings,
 }
 
-fn show_main(app: &AppHandle) {
+pub(crate) fn show_main(app: &AppHandle) {
     let state = app.state::<AppState>();
     if !state.is_quitting.load(Ordering::SeqCst) {
         crate::show_or_recreate_main_window(

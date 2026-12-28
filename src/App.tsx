@@ -1,4 +1,5 @@
 import { TaskCenter, TaskNavigation } from './components/TaskCenter';
+import { ReminderWindow } from './components/ReminderWindow';
 import { TaskEditor, type TaskDraft } from './components/TaskEditor';
 import { useTasks } from './shared/useTasks';
 import { fromUtterance, newTask, emptyFilters, taskMatches, taskBucket } from './shared/tasks';
@@ -51,6 +52,7 @@ function isCaptionRoute(): boolean {
 }
 
 export const App: React.FC = () => {
+  if (new URLSearchParams(window.location.search).get('view') === 'reminder') return <ReminderWindow />;
   if (isCaptionRoute()) {
     return <CaptionWindow />;
   }
@@ -661,7 +663,7 @@ const MainDesktopApp: React.FC = () => {
   );
   // A checkbox should not cause a full rescan of every transcript or replace
   // newer recording state with a snapshot from a completed task write.
-  const updateMeetingTasks = useCallback((record: MeetingRecord) => {
+  const updateMeetingTasks = useCallback((record: Pick<MeetingRecord, 'id' | 'todos' | 'updatedAt'>) => {
     setActiveMeeting((old) =>
       old?.id === record.id && old.updatedAt <= record.updatedAt
         ? { ...old, todos: record.todos, updatedAt: record.updatedAt }
@@ -673,7 +675,7 @@ const MainDesktopApp: React.FC = () => {
           ? {
               ...item,
               todos: record.todos,
-              todoCount: record.todos.filter((t) => !t.done).length,
+              todoCount: record.todos.filter((t) => !t.done && t.deletedAt == null).length,
               updatedAt: record.updatedAt,
             }
           : item,
@@ -681,15 +683,34 @@ const MainDesktopApp: React.FC = () => {
     );
   }, []);
   const board = useTasks(meetings, updateMeetingTasks, showToast);
+  const onReminderOpen = useRef(() => {});
+  onReminderOpen.current = () => {
+    openTasks();
+    board.change(emptyFilters);
+    board.toPage('reminders');
+  };
+  useEffect(() => {
+    let live = true;
+    const route = async () => {
+      if (live && (await tauriApi.reminders.takeRoute())) onReminderOpen.current();
+    };
+    // The main WebView might have been released to the tray when Open was clicked.
+    const sub = listen('reminders:open', route);
+    void sub.then(route);
+    return () => {
+      live = false;
+      void sub.then((f) => f());
+    };
+  }, []);
   const addFromCenter = useCallback(() => {
     const task = newTask();
     task.project = board.filters.project ?? '';
     task.owner = board.filters.owner ?? '';
     if (board.filters.priority !== 'all') task.priority = board.filters.priority;
-    if (board.page === 'calendar') task.dueDate = board.selectedDate;
-    else if (board.filters.view === 'today') task.dueDate = board.today;
+    if (board.page === 'calendar') task[board.basis] = board.selectedDate;
+    else if (board.filters.view === 'today') task[board.basis] = board.today;
     setTaskDraft({ task, chooseSource: true });
-  }, [board.filters, board.today, board.selectedDate, board.page]);
+  }, [board.filters, board.today, board.selectedDate, board.page, board.basis]);
   // Global keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -725,13 +746,21 @@ const MainDesktopApp: React.FC = () => {
   const saveDraft = async (task: Task) => {
     await board.mutate(task);
     if (taskMode) {
-      if (!task.id && board.page === 'calendar' && task.dueDate) board.selectDate(task.dueDate);
-      if (!task.id && (board.page === 'review' || (board.page === 'calendar' && !task.dueDate)))
+      if (!task.id && board.page === 'calendar' && task[board.basis])
+        board.selectDate(task[board.basis]);
+      if (
+        !task.id &&
+        (board.page === 'review' ||
+          board.page === 'trash' ||
+          (board.page === 'reminders' && !task.reminderAt) ||
+          (board.page === 'calendar' && !task[board.basis]))
+      )
         board.toPage('list');
       const f = board.filters;
       if (
         !task.id &&
-        (!taskMatches(task, f) || (f.view !== 'all' && taskBucket(task, board.today) !== f.view))
+        (!taskMatches(task, f) ||
+          (f.view !== 'all' && taskBucket(task, board.today, undefined, board.basis) !== f.view))
       )
         board.change(emptyFilters);
     } else if (!task.id && task.meetingId === activeMeetingRef.current?.id) {
@@ -866,6 +895,7 @@ const MainDesktopApp: React.FC = () => {
 
       {taskMode ? (
         <TaskCenter
+          remindersEnabled={settings.taskReminders}
           board={board}
           sidebarOpen={sidebarOpen}
           expand={() => setSidebarOpen(true)}
@@ -984,6 +1014,7 @@ const MainDesktopApp: React.FC = () => {
       {taskDraft && (
         <TaskEditor
           draft={taskDraft}
+          remindersEnabled={settings.taskReminders}
           meetings={meetings}
           projects={board.projects}
           owners={board.owners}

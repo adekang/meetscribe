@@ -1,8 +1,11 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { listen } from '@tauri-apps/api/event';
 import { tauriApi } from '../api/tauriApi';
 import { dateKey, emptyFilters, groupTasks, meetingTask, personalTask, type TaskFilters } from './tasks';
 import type {
   CalendarMode,
+  DateBasis,
+  Todo,
   MeetingListItem,
   MeetingRecord,
   PersonalTodo,
@@ -37,7 +40,7 @@ function useToday() {
 
 export function useTasks(
   meetings: MeetingListItem[],
-  onUpdate: (m: MeetingRecord) => void,
+  onUpdate: (m: Pick<MeetingRecord, 'id' | 'todos' | 'updatedAt'>) => void,
   notify: (message: string) => void,
 ) {
   const [personal, setPersonal] = useState<PersonalTodo[]>([]);
@@ -48,6 +51,21 @@ export function useTasks(
   const savingRef = useRef(false);
   const readId = useRef(0);
   const today = useToday();
+  const [basis, setDateBasis] = useState<DateBasis>(() => {
+    try {
+      return localStorage.getItem('meetscribe-task-date') === 'plannedDate' ? 'plannedDate' : 'dueDate';
+    } catch {
+      return 'dueDate';
+    }
+  });
+  const setBasis = (value: DateBasis) => {
+    setDateBasis(value);
+    try {
+      localStorage.setItem('meetscribe-task-date', value);
+    } catch {
+      /* The view still works for this session. */
+    }
+  };
   const [page, setPage] = useState<TaskPage>('list');
   const [calendarMode, setCalendarMode] = useState<CalendarMode>('month');
   const [reviewPeriod, setReviewPeriod] = useState<ReviewPeriod>('day');
@@ -81,31 +99,63 @@ export function useTasks(
     };
   }, [reload]);
 
-  const tasks = useMemo(
+  useEffect(() => {
+    const subscriptions = [
+      listen<[string, Todo[], number]>('reminders:meeting', ({ payload: [id, todos, updatedAt] }) =>
+        onUpdate({ id, todos, updatedAt }),
+      ),
+      listen<PersonalTodo[]>('reminders:personal', ({ payload }) => {
+        ++readId.current;
+        setPersonal(payload);
+        setLoading(false);
+        setError('');
+      }),
+    ];
+    return () => {
+      for (const unlisten of subscriptions) void unlisten.then((unsubscribe) => unsubscribe());
+    };
+  }, [onUpdate]);
+
+  const all = useMemo(
     () => [
       ...personal.map(personalTask),
       ...meetings.flatMap((m) => m.todos.map((t) => meetingTask(m, t))),
     ],
     [personal, meetings],
   );
+  const tasks = useMemo(() => all.filter((t) => t.deletedAt == null), [all]);
+  const removed = useMemo(
+    () => all.filter((t) => t.deletedAt != null).sort((a, b) => b.deletedAt! - a.deletedAt!),
+    [all],
+  );
+  const alarms = useMemo(
+    () =>
+      tasks
+        .filter((t) => !t.done && t.reminderAt != null)
+        .sort((a, b) => (a.snoozedUntil ?? a.reminderAt!) - (b.snoozedUntil ?? b.reminderAt!)),
+    [tasks],
+  );
+  const directories = page === 'trash' ? removed : tasks;
   const projects = useMemo(
     () =>
       Array.from(
-        new Set([...meetings.map((m) => m.project), ...personal.map((t) => t.project)].filter(Boolean)),
+        new Set(
+          [...meetings.map((m) => m.project), ...directories.map((t) => t.project)].filter(Boolean),
+        ),
       ).sort((a, b) => a.localeCompare(b, 'zh-CN')),
-    [personal, meetings],
+    [directories, meetings],
   );
   const owners = useMemo(
     () =>
-      Array.from(new Set(tasks.map((t) => t.owner).filter(Boolean))).sort((a, b) =>
+      Array.from(new Set(directories.map((t) => t.owner).filter(Boolean))).sort((a, b) =>
         a.localeCompare(b, 'zh-CN'),
       ),
-    [tasks],
+    [directories],
   );
   const open = useMemo(() => tasks.reduce((n, t) => n + Number(!t.done), 0), [tasks]);
   const result = useMemo(
-    () => groupTasks(tasks, deferredFilters, today),
-    [tasks, deferredFilters, today],
+    () => groupTasks(tasks, deferredFilters, today, basis),
+    [tasks, deferredFilters, today, basis],
   );
   const change = useCallback(
     (patch: Partial<TaskFilters>) => setFilters((current) => ({ ...current, ...patch })),
@@ -113,22 +163,28 @@ export function useTasks(
   );
 
   const mutate = useCallback(
-    async (task: Task, remove = false) => {
+    async (task: Task, action: 'save' | 'trash' | 'restore' | 'purge' = 'save') => {
       if (savingRef.current) throw new Error('正在保存，请稍后再试');
       savingRef.current = true;
       setSaving(true);
       try {
         const { meetingTitle: _, meetingId, project, ...todo } = task;
         if (meetingId !== null) {
-          const record = remove
-            ? await api.removeTodo(meetingId, todo.id)
-            : await api.todo(meetingId, todo);
+          const record =
+            action === 'restore' || action === 'purge'
+              ? await api.recycle(meetingId, todo.id, action)
+              : action === 'trash'
+                ? await api.removeTodo(meetingId, todo.id)
+                : await api.todo(meetingId, todo);
           onUpdate(record);
           return record.todos;
         } else {
-          const updated = remove
-            ? await api.deletePersonal(todo.id)
-            : await api.savePersonal({ ...todo, project });
+          const updated =
+            action === 'restore' || action === 'purge'
+              ? await api.recyclePersonal(todo.id, action)
+              : action === 'trash'
+                ? await api.deletePersonal(todo.id)
+                : await api.savePersonal({ ...todo, project });
           ++readId.current;
           setPersonal(updated);
           setLoading(false);
@@ -145,10 +201,10 @@ export function useTasks(
 
   const changeTask = useCallback(
     (task: Task, remove = false) => {
-      void mutate(task, remove)
+      void mutate(task, remove ? 'trash' : 'save')
         .then((saved) => {
           if (remove) {
-            notify('已删除待办');
+            notify('待办已移入任务回收站');
             return;
           }
           if (!task.repeat) return;
@@ -169,8 +225,22 @@ export function useTasks(
     },
     [mutate, notify],
   );
+  const recycle = async (task: Task, action: 'restore' | 'purge') => {
+    try {
+      await mutate(task, action);
+      notify(action === 'restore' ? '已恢复待办' : '已永久删除待办');
+    } catch (e) {
+      notify(String(e));
+    }
+  };
   return {
     tasks,
+    alarms,
+    removed,
+    recycle,
+    basis,
+    setBasis,
+    notify,
     page,
     toPage,
     calendarMode,

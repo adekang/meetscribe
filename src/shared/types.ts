@@ -39,6 +39,9 @@ export interface AppSettings {
   minimizeToTray: boolean;
   autoStart: boolean;
   autoCheckUpdates: boolean;
+  taskReminders: boolean;
+  quietWhileRecording: boolean;
+  hideReminderText: boolean;
   globalShortcuts: boolean;
   shortcutShift: boolean;
   autoTitle: boolean;
@@ -203,7 +206,8 @@ export interface TaskReview {
   notes: string;
   nextSteps: string;
 }
-export type TaskPage = 'list' | 'calendar' | 'review';
+export type TaskPage = 'list' | 'calendar' | 'review' | 'trash' | 'reminders';
+export type DateBasis = 'dueDate' | 'plannedDate';
 export type CalendarMode = 'month' | 'week';
 
 export interface Todo {
@@ -211,6 +215,11 @@ export interface Todo {
   text: string;
   owner: string;
   dueDate: string;
+  plannedDate: string;
+  reminderAt: number | null;
+  snoozedUntil: number | null;
+  remindedAt: number | null;
+  deletedAt: number | null;
   done: boolean;
   atMs: number | null;
   priority: Priority;

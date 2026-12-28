@@ -1,7 +1,16 @@
+import { ReminderEditor } from './TaskSchedule';
 import { RepeatEditor, SubtaskEditor } from './TaskChecklist';
 import { PriorityFlag } from './TaskControls';
 import { useEffect, useRef, useState } from 'react';
-import { CalendarDays, CircleCheckBig, FolderClosed, Mic, UserRound, X } from 'lucide-react';
+import {
+  CalendarClock,
+  CalendarDays,
+  CircleCheckBig,
+  FolderClosed,
+  Mic,
+  UserRound,
+  X,
+} from 'lucide-react';
 import { formatMsToTimestamp } from '../shared/defaults';
 import { dateKey, plusDays, priorities, priorityName } from '../shared/tasks';
 import type { MeetingListItem, Task } from '../shared/types';
@@ -15,6 +24,7 @@ export interface TaskDraft {
 
 interface Props {
   draft: TaskDraft;
+  remindersEnabled: boolean;
   meetings: MeetingListItem[];
   projects: string[];
   owners: string[];
@@ -22,7 +32,7 @@ interface Props {
   close: () => void;
 }
 
-export function TaskEditor({ draft, meetings, projects, owners, save, close }: Props) {
+export function TaskEditor({ draft, remindersEnabled, meetings, projects, owners, save, close }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
   const [item, setItem] = useState(draft.task);
@@ -32,7 +42,10 @@ export function TaskEditor({ draft, meetings, projects, owners, save, close }: P
   const linked = meetings.find((m) => m.id === item.meetingId);
   const today = dateKey(new Date());
   const tomorrow = plusDays(today, 1);
-  const update = (fields: Partial<Task>) => setItem((old) => ({ ...old, ...fields }));
+  const update = (fields: Partial<Task>) => {
+    setFailure('');
+    setItem((old) => ({ ...old, ...fields }));
+  };
 
   useEffect(() => {
     const node = dialog.current!;
@@ -46,6 +59,15 @@ export function TaskEditor({ draft, meetings, projects, owners, save, close }: P
     if (busy || !item.text.trim()) return;
     if (item.meetingId && !linked) {
       setFailure('来源会议已不存在，请重新选择。');
+      return;
+    }
+    if (
+      !item.done &&
+      item.reminderAt != null &&
+      item.reminderAt !== draft.task.reminderAt &&
+      item.reminderAt <= Date.now()
+    ) {
+      setFailure('提醒时间已过，请选择未来的时间');
       return;
     }
     if (item.repeat && !item.dueDate) {
@@ -133,7 +155,7 @@ export function TaskEditor({ draft, meetings, projects, owners, save, close }: P
             <SubtaskEditor locked={item.done} change={(subtasks) => update({ subtasks })}>
               {item.subtasks}
             </SubtaskEditor>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,1fr)] gap-3">
               <label className="flex min-w-0 flex-col gap-1.5">
                 <span className="inline-fields text-[13px] text-secondary">
                   <UserRound size={15} />
@@ -155,6 +177,21 @@ export function TaskEditor({ draft, meetings, projects, owners, save, close }: P
               </label>
               <label className="flex min-w-0 flex-col gap-1.5">
                 <span className="inline-fields text-[13px] text-secondary">
+                  <CalendarClock size={15} />
+                  计划日期
+                </span>
+                <input
+                  aria-label="计划日期"
+                  type="date"
+                  min="0001-01-01"
+                  max="9999-12-31"
+                  className="input px-2 text-[13px]"
+                  value={item.plannedDate}
+                  onChange={(e) => update({ plannedDate: e.target.value })}
+                />
+              </label>
+              <label className="flex min-w-0 flex-col gap-1.5">
+                <span className="inline-fields text-[13px] text-secondary">
                   <CalendarDays size={15} />
                   截止日期
                 </span>
@@ -163,7 +200,7 @@ export function TaskEditor({ draft, meetings, projects, owners, save, close }: P
                   type="date"
                   min="0001-01-01"
                   max="9999-12-31"
-                  className="input"
+                  className="input px-2 text-[13px]"
                   disabled={!!item.nextOccurrenceId || (item.done && !!item.repeat)}
                   value={item.dueDate}
                   onChange={(e) => update({ dueDate: e.target.value })}
@@ -189,6 +226,10 @@ export function TaskEditor({ draft, meetings, projects, owners, save, close }: P
                 </button>
               ))}
             </div>
+            {item.dueDate && item.plannedDate > item.dueDate && !item.done && (
+              <p className="-mt-1 text-xs text-pin">计划日期晚于截止日期</p>
+            )}
+            <ReminderEditor task={item} today={today} update={update} enabled={remindersEnabled} />
             <RepeatEditor task={item} initial={draft.task} update={update} />
             <div role="group" aria-label="优先级" className="space-y-2">
               <div className="text-[13px] text-secondary">优先级</div>

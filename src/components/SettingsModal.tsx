@@ -722,6 +722,36 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                 </>
               )}
+              <fieldset className="flex flex-col gap-3 border-t border-line pt-3">
+                <label className={checkField}>
+                  <input
+                    type="checkbox"
+                    checked={draft.taskReminders}
+                    onChange={(e) => setDraft({ ...draft, taskReminders: e.target.checked })}
+                  />
+                  <span>待办桌面提醒</span>
+                </label>
+                {draft.taskReminders && (
+                  <div className="flex flex-wrap gap-x-5 gap-y-3 pl-6">
+                    <label className={checkField}>
+                      <input
+                        type="checkbox"
+                        checked={draft.quietWhileRecording}
+                        onChange={(e) => setDraft({ ...draft, quietWhileRecording: e.target.checked })}
+                      />
+                      <span>录音时暂缓提醒</span>
+                    </label>
+                    <label className={checkField}>
+                      <input
+                        type="checkbox"
+                        checked={draft.hideReminderText}
+                        onChange={(e) => setDraft({ ...draft, hideReminderText: e.target.checked })}
+                      />
+                      <span>隐藏提醒中的任务标题</span>
+                    </label>
+                  </div>
+                )}
+              </fieldset>
             </div>
           )}
         </div>

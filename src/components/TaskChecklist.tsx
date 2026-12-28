@@ -327,7 +327,7 @@ export function RepeatEditor({
       return;
     }
     update({
-      dueDate: task.dueDate || dateKey(new Date()),
+      dueDate: task.dueDate || task.plannedDate || dateKey(new Date()),
       repeat: { frequency: value as Frequency, interval: 1, until: rule?.until ?? '', anchorDay: 0 },
     });
   }

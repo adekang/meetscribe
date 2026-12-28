@@ -1,7 +1,7 @@
 //! Recurrence and checklist transitions for both meeting and personal tasks.
 //! A mutation and its successor are persisted by the same atomic file write.
 use crate::models::{Frequency, PersonalTodo, RepeatRule, Todo};
-use chrono::{Datelike, Days, Months, NaiveDate, Weekday};
+use chrono::{Datelike, Days, Months, NaiveDate, TimeZone, Weekday};
 use serde::Deserialize;
 use std::collections::HashSet;
 use uuid::Uuid;
@@ -102,6 +102,8 @@ fn next_day(due: NaiveDate, rule: &RepeatRule, floor: NaiveDate) -> Option<Naive
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Schedule {
+    #[serde(default)]
+    planned_date: String,
     due_date: String,
     repeat: RepeatRule,
 }
@@ -131,16 +133,21 @@ pub(crate) fn project_occurrences(
         .map(|s| {
             let mut due = parse_day(&s.due_date)?;
             s.repeat.validate(due)?;
+            let offset = if s.planned_date.is_empty() {
+                chrono::Duration::zero()
+            } else {
+                parse_day(&s.planned_date)? - due
+            };
             let mut dates = Vec::new();
             let mut rule = s.repeat;
             if rule.anchor_day == 0 {
                 rule.anchor_day = due.day();
             }
-            while let Some(next) = next_day(due, &rule, start) {
-                if next > end {
+            while let Some(next) = next_day(due, &rule, start - offset) {
+                if next + offset > end {
                     break;
                 }
-                dates.push(next.to_string());
+                dates.push((next + offset).to_string());
                 due = next;
             }
             Ok(dates)
@@ -179,6 +186,24 @@ fn prepare(todo: &mut Todo, old: Option<&Todo>, now: i64) -> Result<(), String> 
     if !todo.due_date.is_empty() {
         parse_day(&todo.due_date)?;
     }
+    todo.planned_date = todo.planned_date.trim().to_owned();
+    if !todo.planned_date.is_empty() {
+        parse_day(&todo.planned_date)?;
+    }
+    if old.is_some_and(|t| t.deleted_at.is_some()) {
+        return Err("待办已在回收站，请先恢复".into());
+    }
+    if let Some(at) = todo.reminder_at {
+        if !(0..=253402300799999).contains(&at) {
+            return Err("提醒时间无效".into());
+        }
+    }
+    // Do not allow a stale editor or a client-supplied field to reset a sent
+    // reminder, revive a trashed task or schedule a second delivery.
+    let same = old.filter(|t| t.reminder_at == todo.reminder_at);
+    todo.reminded_at = same.and_then(|t| t.reminded_at);
+    todo.snoozed_until = same.and_then(|t| t.snoozed_until);
+    todo.deleted_at = None;
     todo.next_occurrence_id = None;
     todo.spawned_from = None;
     if let Some(prev) = old {
@@ -254,11 +279,39 @@ fn prepare(todo: &mut Todo, old: Option<&Todo>, now: i64) -> Result<(), String> 
 fn successor<T: TaskEntry>(entry: &T, today: NaiveDate, now: i64) -> Option<T> {
     let task = entry.todo();
     let rule = task.repeat.as_ref()?;
-    let due = next_day(parse_day(&task.due_date).ok()?, rule, today)?;
+    let previous = parse_day(&task.due_date).ok()?;
+    let due = next_day(previous, rule, today)?;
+    let shift = due - previous;
     let mut fresh = entry.clone();
     let next = fresh.todo_mut();
     next.id = Uuid::new_v4().to_string();
     next.due_date = due.to_string();
+    next.planned_date = parse_day(&task.planned_date)
+        .ok()
+        .and_then(|date| date.checked_add_signed(shift))
+        .filter(|date| (1..=9999).contains(&date.year()))
+        .map(|date| date.to_string())
+        .unwrap_or_default();
+    // Move the original reminder by calendar days (not the snooze), keeping
+    // local wall time through DST. A missing spring-forward hour moves forward.
+    next.reminder_at = task.reminder_at.and_then(|at| {
+        let old = chrono::Local.timestamp_millis_opt(at).single()?;
+        let local = old.naive_local().checked_add_signed(shift)?;
+        if local.year() > 9999 {
+            return None;
+        }
+        chrono::Local
+            .from_local_datetime(&local)
+            .earliest()
+            .or_else(|| {
+                chrono::Local
+                    .from_local_datetime(&(local + chrono::Duration::hours(1)))
+                    .earliest()
+            })
+            .map(|d| d.timestamp_millis())
+    });
+    next.snoozed_until = None;
+    next.reminded_at = None;
     next.done = false;
     next.completed_at = None;
     next.created_at = Some(now);
@@ -295,7 +348,10 @@ fn upsert_at<T: TaskEntry>(
             // clear spawned_from, so reopening an earlier task cannot erase work.
             items.retain(|item| {
                 let t = item.todo();
-                !(t.id == next_id && t.spawned_from.as_deref() == Some(&entry.todo().id) && !t.done)
+                !(t.id == next_id
+                    && t.deleted_at.is_none()
+                    && t.spawned_from.as_deref() == Some(&entry.todo().id)
+                    && !t.done)
             });
             if !items.iter().any(|item| item.todo().id == next_id) {
                 entry.todo_mut().next_occurrence_id = None;
@@ -314,6 +370,54 @@ fn upsert_at<T: TaskEntry>(
         items.push(entry);
     }
     Ok(())
+}
+
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum TrashAction {
+    Restore,
+    Purge,
+}
+
+pub(crate) fn trash<T: TaskEntry>(items: &mut [T], id: &str) -> Result<(), String> {
+    let todo = items
+        .iter_mut()
+        .map(TaskEntry::todo_mut)
+        .find(|t| t.id == id && t.deleted_at.is_none())
+        .ok_or("待办已不存在")?;
+    todo.deleted_at = Some(chrono::Utc::now().timestamp_millis());
+    // A deleted occurrence is an explicit edit. Never retract it on a later undo.
+    todo.spawned_from = None;
+    Ok(())
+}
+
+pub(crate) fn recycle<T: TaskEntry>(
+    items: &mut Vec<T>,
+    id: &str,
+    action: TrashAction,
+    confirm: bool,
+) -> Result<(), String> {
+    let todo = items
+        .iter_mut()
+        .map(TaskEntry::todo_mut)
+        .find(|t| t.id == id && t.deleted_at.is_some())
+        .ok_or("回收站中没有这条待办")?;
+    match action {
+        TrashAction::Purge if !confirm => Err("请确认永久删除".into()),
+        TrashAction::Purge => remove(items, id),
+        TrashAction::Restore => {
+            todo.deleted_at = None;
+            let now = chrono::Utc::now().timestamp_millis();
+            if todo
+                .snoozed_until
+                .or(todo.reminder_at)
+                .is_some_and(|at| at <= now)
+            {
+                todo.reminded_at = Some(now);
+            }
+            Ok(())
+        }
+    }
 }
 
 pub(crate) fn remove<T: TaskEntry>(items: &mut Vec<T>, id: &str) -> Result<(), String> {
@@ -542,8 +646,121 @@ mod tests {
         assert!(next_day(day("9999-12-31"), &rule(Yearly, 1), day("9999-12-31")).is_none());
     }
     #[test]
+    fn plans_and_reminders_follow_a_monthly_occurrence_but_snoozes_do_not() {
+        let mut items = vec![];
+        let mut initial = item();
+        initial.planned_date = "2027-01-29".into();
+        let local_alarm = |month, date| {
+            chrono::Local
+                .with_ymd_and_hms(2027, month, date, 9, 30, 0)
+                .unwrap()
+                .timestamp_millis()
+        };
+        initial.reminder_at = Some(local_alarm(1, 29));
+        upsert_at(&mut items, initial, day("2027-01-01"), 123).unwrap();
+        items[0].snoozed_until = Some(local_alarm(1, 29) + 600000);
+        items[0].reminded_at = Some(local_alarm(1, 29) + 600010);
+        set_done(&mut items, 0, true);
+        assert_eq!(items[1].planned_date, "2027-02-26");
+        assert_eq!(items[1].reminder_at, Some(local_alarm(2, 26)));
+        assert_eq!((items[1].snoozed_until, items[1].reminded_at), (None, None));
+        let schedule = Schedule {
+            due_date: items[0].due_date.clone(),
+            planned_date: items[0].planned_date.clone(),
+            repeat: items[0].repeat.clone().unwrap(),
+        };
+        let previews =
+            project_occurrences(vec![schedule], "2027-02-22".into(), "2027-02-26".into()).unwrap();
+        assert_eq!(previews[0], vec!["2027-02-26"]);
+    }
+
+    #[test]
+    fn deletion_preserves_history_and_only_allows_confirmed_purge_from_trash() {
+        let mut items = vec![];
+        let mut t = item();
+        t.reminder_at = Some(1000);
+        upsert(&mut items, t).unwrap();
+        let saved = items[0].clone();
+        assert!(recycle(&mut items, &saved.id, TrashAction::Purge, true).is_err());
+        trash(&mut items, &saved.id).unwrap();
+        assert!(upsert(&mut items, saved.clone()).is_err());
+        assert!(trash(&mut items, &saved.id).is_err());
+        assert!(recycle(&mut items, &saved.id, TrashAction::Purge, false).is_err());
+        recycle(&mut items, &saved.id, TrashAction::Restore, false).unwrap();
+        assert!(items[0].deleted_at.is_none() && items[0].reminded_at.is_some());
+        assert!(items[0].subtasks[0].done && !items[0].subtasks[1].done);
+        assert_eq!(items[0].source_utterance_id, saved.source_utterance_id);
+        assert_eq!(items[0].at_ms, Some(0));
+        assert_eq!(items[0].repeat.as_ref().unwrap().anchor_day, 31);
+        set_done(&mut items, 0, true);
+        let next = items[1].id.clone();
+        trash(&mut items, &next).unwrap();
+        set_done(&mut items, 0, false);
+        set_done(&mut items, 0, true);
+        assert_eq!(items.len(), 2);
+        assert!(items[1].deleted_at.is_some());
+        recycle(&mut items, &next, TrashAction::Purge, true).unwrap();
+        assert_eq!(items.len(), 1);
+        assert!(items[0].next_occurrence_id.is_none());
+    }
+
+    #[test]
+    fn legacy_and_untrusted_fields_never_produce_phantom_notifications() {
+        let old: Todo = serde_json::from_value(json!({"text":"旧版"})).unwrap();
+        assert!(
+            old.planned_date.is_empty() && old.reminder_at.is_none() && old.deleted_at.is_none()
+        );
+        let mut items = vec![];
+        assert!(upsert(
+            &mut items,
+            Todo {
+                planned_date: "2026-02-29".into(),
+                ..item()
+            }
+        )
+        .is_err());
+        assert!(upsert(
+            &mut items,
+            Todo {
+                reminder_at: Some(-1),
+                ..item()
+            }
+        )
+        .is_err());
+        upsert(
+            &mut items,
+            Todo {
+                reminder_at: Some(1234),
+                deleted_at: Some(12),
+                snoozed_until: Some(12345),
+                reminded_at: Some(21),
+                ..item()
+            },
+        )
+        .unwrap();
+        let stale = items[0].clone();
+        assert!(
+            stale.reminded_at.is_none()
+                && stale.deleted_at.is_none()
+                && stale.snoozed_until.is_none()
+        );
+        items[0].reminded_at = Some(1250);
+        upsert(&mut items, stale.clone()).unwrap();
+        assert_eq!(items[0].reminded_at, Some(1250));
+        upsert(
+            &mut items,
+            Todo {
+                reminder_at: Some(4321),
+                ..stale
+            },
+        )
+        .unwrap();
+        assert!(items[0].reminded_at.is_none());
+    }
+    #[test]
     fn previews_respect_bounds_and_exclude_real_task() {
         let schedules = vec![Schedule {
+            planned_date: String::new(),
             due_date: "2027-01-31".into(),
             repeat: rule(Frequency::Monthly, 1),
         }];
@@ -552,6 +769,7 @@ mod tests {
             vec!["2027-02-28", "2027-03-31"]
         );
         let schedules = vec![Schedule {
+            planned_date: String::new(),
             due_date: "2027-01-01".into(),
             repeat: rule(Frequency::Daily, 1),
         }];

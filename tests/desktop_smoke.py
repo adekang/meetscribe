@@ -418,6 +418,9 @@ try:
             from planner_smoke import exercise_planner
 
             exercise_planner(page, mid, invoke, snap)
+            from schedule_smoke import exercise_schedule
+
+            exercise_schedule(page, mid, invoke, snap, browser, OUT)
         except Exception:
             snap("failure")
             print(page.locator("body").inner_text()[:640], flush=True)

@@ -156,7 +156,7 @@ def exercise_task_center(page, meeting_id, invoke, snap):
     expect(center.get_by_text("核对演示环境与设备", exact=True)).to_be_visible()
     expect(center.get_by_text("核对首句行动项", exact=True)).to_be_visible()
     assert (
-        len(invoke("list_personal_todos")) == 4
+        sum(not t["deletedAt"] for t in invoke("list_personal_todos")) == 4
         and len(invoke("list_meetings")) == baseline
     )
     nav.get_by_text("会议记录", exact=True).click()
@@ -181,7 +181,7 @@ def exercise_task_center(page, meeting_id, invoke, snap):
         expect(center.locator(".task-line")).to_have_count(4)
         add("独立任务不生成空会议", None, "我", "中")
         assert not invoke("list_meetings")
-        assert len(invoke("list_personal_todos")) == 5
+        assert sum(not t["deletedAt"] for t in invoke("list_personal_todos")) == 5
     finally:
         for key in removed:
             invoke("restore_meeting", {"id": key})

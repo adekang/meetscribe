@@ -21,7 +21,11 @@ pub(crate) async fn list_trash(state: State<'_, AppState>) -> Result<Vec<Meeting
 
 #[tauri::command]
 pub(crate) fn restore_meeting(state: State<'_, AppState>, id: String) -> RecordResult {
-    state.meeting_store.restore(&id)
+    let _permit = state.task_permit()?;
+    state
+        .meeting_store
+        .restore(&id)
+        .inspect(|_| state.reminders.changed(Some(&id)))
 }
 
 #[tauri::command]
@@ -114,6 +118,7 @@ pub(crate) fn save_personal_todo(
     state
         .meeting_store
         .edit_personal(|items| apply_personal(items, task))
+        .inspect(|_| state.reminders.changed(None))
 }
 
 #[tauri::command]
@@ -124,13 +129,17 @@ pub(crate) fn delete_personal_todo(
     let _permit = state.task_permit()?;
     state
         .meeting_store
-        .edit_personal(|items| crate::planner::remove(items, &todo_id))
+        .edit_personal(|items| crate::planner::trash(items, &todo_id))
+        .inspect(|_| state.reminders.changed(None))
 }
 
 #[tauri::command]
 pub(crate) fn save_todo(state: State<'_, AppState>, id: String, todo: Todo) -> RecordResult {
     let _permit = state.task_permit()?;
-    state.meeting_store.update(&id, |m| apply_todo(m, todo))
+    state
+        .meeting_store
+        .update(&id, |m| apply_todo(m, todo))
+        .inspect(|_| state.reminders.changed(Some(&id)))
 }
 
 #[tauri::command]
@@ -138,7 +147,39 @@ pub(crate) fn delete_todo(state: State<'_, AppState>, id: String, todo_id: Strin
     let _permit = state.task_permit()?;
     state
         .meeting_store
-        .update(&id, |m| crate::planner::remove(&mut m.todos, &todo_id))
+        .update(&id, |m| crate::planner::trash(&mut m.todos, &todo_id))
+        .inspect(|_| state.reminders.changed(Some(&id)))
+}
+
+#[tauri::command]
+pub(crate) fn recycle_personal_todo(
+    state: State<'_, AppState>,
+    todo_id: String,
+    action: crate::planner::TrashAction,
+    confirm: bool,
+) -> Result<Vec<PersonalTodo>, String> {
+    let _permit = state.task_permit()?;
+    state
+        .meeting_store
+        .edit_personal(|items| crate::planner::recycle(items, &todo_id, action, confirm))
+        .inspect(|_| state.reminders.changed(None))
+}
+
+#[tauri::command]
+pub(crate) fn recycle_todo(
+    state: State<'_, AppState>,
+    id: String,
+    todo_id: String,
+    action: crate::planner::TrashAction,
+    confirm: bool,
+) -> RecordResult {
+    let _permit = state.task_permit()?;
+    state
+        .meeting_store
+        .update(&id, |m| {
+            crate::planner::recycle(&mut m.todos, &todo_id, action, confirm)
+        })
+        .inspect(|_| state.reminders.changed(Some(&id)))
 }
 
 #[derive(Serialize)]
@@ -186,7 +227,7 @@ fn search_record(m: &MeetingRecord, query: &str) -> Option<SearchHit> {
             return hit(text, Some(b.at_ms));
         }
     }
-    for task in &m.todos {
+    for task in m.todos.iter().filter(|t| t.deleted_at.is_none()) {
         if let Some(text) = task
             .subtasks
             .iter()
@@ -195,7 +236,10 @@ fn search_record(m: &MeetingRecord, query: &str) -> Option<SearchHit> {
             return hit(text, task.at_ms);
         }
         if let Some(text) = excerpt(
-            &format!("{} {} {}", task.text, task.owner, task.due_date),
+            &format!(
+                "{} {} {} {}",
+                task.text, task.owner, task.planned_date, task.due_date
+            ),
             query,
         ) {
             return hit(text, task.at_ms);

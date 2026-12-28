@@ -1,5 +1,6 @@
 import type {
   Bookmark,
+  DateBasis,
   MeetingListItem,
   MeetingRecord,
   PersonalTodo,
@@ -27,6 +28,12 @@ export const bucketName: Record<DateView, string> = {
   later: '更晚',
   undated: '待安排',
   completed: '已完成',
+};
+export const plannedBucketName: Record<DateView, string> = {
+  ...bucketName,
+  overdue: '计划已过',
+  today: '今天计划',
+  undated: '未计划',
 };
 export interface TaskFilters {
   view: DateView;
@@ -59,12 +66,18 @@ export function plusDays(day: string, days: number) {
   return dateKey(local);
 }
 
-export function taskBucket(task: Todo, today: string, end = plusDays(today, 7)): Bucket {
+export function taskBucket(
+  task: Todo,
+  today: string,
+  end = plusDays(today, 7),
+  basis: DateBasis = 'dueDate',
+): Bucket {
+  const day = task[basis];
   if (task.done) return 'completed';
-  if (!task.dueDate) return 'undated';
-  if (task.dueDate < today) return 'overdue';
-  if (task.dueDate === today) return 'today';
-  return task.dueDate <= end ? 'week' : 'later';
+  if (!day) return 'undated';
+  if (day < today) return 'overdue';
+  if (day === today) return 'today';
+  return day <= end ? 'week' : 'later';
 }
 
 export function taskKey(task: Task) {
@@ -78,6 +91,11 @@ export function newTask(m?: SourceMeeting): Task {
     text: '',
     owner: '',
     dueDate: '',
+    plannedDate: '',
+    reminderAt: null,
+    snoozedUntil: null,
+    remindedAt: null,
+    deletedAt: null,
     done: false,
     priority: 'none',
     atMs: null,
@@ -135,7 +153,12 @@ export function compareTasks(a: Todo, b: Todo) {
   );
 }
 
-export function groupTasks(tasks: Task[], filters: TaskFilters, today: string) {
+export function groupTasks(
+  tasks: Task[],
+  filters: TaskFilters,
+  today: string,
+  basis: DateBasis = 'dueDate',
+) {
   const end = plusDays(today, 7);
   const groups: Record<Bucket, Task[]> = {
     overdue: [],
@@ -148,10 +171,15 @@ export function groupTasks(tasks: Task[], filters: TaskFilters, today: string) {
   const words = searchWords(filters.search);
   const matched: Task[] = [];
   for (const task of tasks) {
-    if (!taskMatches(task, filters, words)) continue;
-    groups[taskBucket(task, today, end)].push(task);
+    if (task.deletedAt != null || !taskMatches(task, filters, words)) continue;
+    groups[taskBucket(task, today, end, basis)].push(task);
     matched.push(task);
   }
-  for (const b of buckets) groups[b].sort(compareTasks);
+  for (const b of buckets)
+    groups[b].sort((a, b) =>
+      basis === 'plannedDate' && !a.done
+        ? a.plannedDate.localeCompare(b.plannedDate) || compareTasks(a, b)
+        : compareTasks(a, b),
+    );
   return { groups, matched, total: matched.length, open: matched.length - groups.completed.length };
 }

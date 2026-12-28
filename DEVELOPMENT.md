@@ -45,6 +45,13 @@ python tests/tray_smoke.py --demo
 
 [日期与复盘测试](tests/tasks.test.mjs) 覆盖周一边界、4–6 行月历、当地午夜、逾期口径和清单导出。[桌面验收](tests/planner_smoke.py) 由 `tests/desktop_smoke.py` 在专用测试配置中调用，验证清单编辑、循环和撤销、日历选日、日周切换、重载及报告复制，不需要实际会议。
 
+### 1.8 排期、提醒与回收
+
+- 旧数据通过 Serde 默认值读取，不需要批量迁移。任务的 `plannedDate` 和 `dueDate` 均为本地自然日。快捷改期默认改计划，重复仍以截止日为基准。日历预览和真实下一期均按相同的天数偏移计算。
+- `deletedAt` 标记单条回收，文件和来源不变。恢复与永久删除使用单独命令，后端拒绝直接清除未回收任务或通过普通保存覆盖回收记录。
+- [提醒服务](src-tauri/src/reminders.rs) 启动时构建按来源分组的下次提醒索引。保存、删除及恢复后只重新读取对应文件。触发时在写锁内复查状态，将毫秒时间戳 `remindedAt` 写回原任务。延后只更新 `snoozedUntil`，保留重复任务的基准 `reminderAt`。没有常驻的提醒 WebView。
+- [排期验收](tests/schedule_smoke.py) 由桌面测试调用，覆盖两种日历、改期、恢复与永久删除、提醒隐私和合并。运行 `python tests/tray_smoke.py --demo` 可验证录音暂缓、无主窗口提醒和从卡片唤起待办中心。
+
 ## 界面样式
 
 前端使用 Tailwind CSS 4 和官方 Vite 插件。入口是 [index.css](src/styles/index.css)，只扫描应用源码。主题色和暗色变体在 [theme.css](src/styles/theme.css) 维护，按钮、输入框等公共控件在 [controls.css](src/styles/controls.css) 使用组件层定义。布局、状态和容器查询在组件中使用完整的工具类名，运行时尺寸和说话人颜色由 React 传入。调整样式时请同时检查浅色、深色、跟随系统、1000 × 660 窗口和字幕窗口。
@@ -90,13 +97,13 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml --test signed_release v
 
 ## 在线更新回归
 
-运行普通桌面测试建立隔离配置后，可额外构建一个版本号为 1.6.0 的测试客户端，与 1.7.0 的测试客户端分别检查线上版本。测试客户端禁用最终安装，只验证在线读取、下载与验签、安装确认和录音中拦截。此处只在隔离测试中覆盖旧版版本号。后续可通过环境变量 MEETSCRIBE_PREVIOUS_VERSION 指定其他旧版。
+运行普通桌面测试建立隔离配置后，可额外构建一个版本号为 1.7.0 的测试客户端，与 1.8.0 的测试客户端分别检查线上版本。测试客户端禁用最终安装，只验证在线读取、下载与验签、安装确认和录音中拦截。此处只在隔离测试中覆盖旧版版本号。后续可通过环境变量 MEETSCRIBE_PREVIOUS_VERSION 指定其他旧版。
 
 ```powershell
-$env:TAURI_CONFIG = '{"identifier":"com.meetscribe.qa140","productName":"MeetScribe QA","version":"1.6.0"}'
+$env:TAURI_CONFIG = '{"identifier":"com.meetscribe.qa140","productName":"MeetScribe QA","version":"1.7.0"}'
 try {
   cargo build --manifest-path src-tauri/Cargo.toml --features tauri/custom-protocol
-  Copy-Item -LiteralPath src-tauri/target/debug/meetscribe.exe -Destination src-tauri/target/qa/update-from-1.6.0.exe
+  Copy-Item -LiteralPath src-tauri/target/debug/meetscribe.exe -Destination src-tauri/target/qa/update-from-1.7.0.exe
   $env:TAURI_CONFIG = '{"identifier":"com.meetscribe.qa140","productName":"MeetScribe QA"}'
   cargo build --manifest-path src-tauri/Cargo.toml --features tauri/custom-protocol
 } finally { Remove-Item Env:TAURI_CONFIG }

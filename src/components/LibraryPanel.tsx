@@ -1,3 +1,4 @@
+import { TaskTiming } from './TaskSchedule';
 import { Checklist, TaskCheck } from './TaskChecklist';
 import { ConfirmRemove, PrioritySelect } from './TaskControls';
 import { compareTasks, fromBookmark, meetingTask, newTask } from '../shared/tasks';
@@ -86,7 +87,7 @@ export function Recovery({
         )}
         {items?.length ? (
           <p className="mb-1 text-[13px] leading-relaxed text-secondary">
-            永久删除会一并移除本地录音副本，无法撤销。
+            永久删除会同时移除会议待办和本地录音副本，无法撤销。
           </p>
         ) : (
           !error && (
@@ -227,7 +228,12 @@ export function LibraryPanel({
   useEffect(() => {
     setPin(null);
   }, [m?.id, panel]);
-  const list = m ? m.todos.map((t) => meetingTask(m, t)).sort(compareTasks) : [];
+  const list = m
+    ? m.todos
+        .filter((t) => t.deletedAt == null)
+        .map((t) => meetingTask(m, t))
+        .sort(compareTasks)
+    : [];
   async function commit(promise: Promise<MeetingRecord>) {
     try {
       const saved = await promise;
@@ -420,6 +426,7 @@ export function LibraryPanel({
                           {t.owner}
                         </span>
                       )}
+                      <TaskTiming task={t} board={board} />
                       {t.dueDate && (
                         <span
                           className={
@@ -428,7 +435,7 @@ export function LibraryPanel({
                               : 'tabular-nums'
                           }
                         >
-                          {t.dueDate}
+                          截止 {t.dueDate}
                         </span>
                       )}
                     </div>

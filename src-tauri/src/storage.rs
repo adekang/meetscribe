@@ -334,6 +334,20 @@ impl MeetingStore {
         Ok(record)
     }
 
+    // Delivery is metadata, not a meeting edit. In particular, do not move an
+    // old meeting to the top of the sidebar simply because its reminder fired.
+    pub fn edit_reminders(
+        &self,
+        id: &str,
+        change: impl FnOnce(&mut [crate::models::Todo]) -> Result<(), String>,
+    ) -> Result<MeetingRecord, String> {
+        let _guard = self.io_lock.lock().unwrap();
+        let mut record = self.read_locked(id).ok_or("找不到会议记录")?;
+        change(&mut record.todos)?;
+        self.write_locked(&record)?;
+        Ok(record)
+    }
+
     pub fn set_modes(&self, id: &str, capture: &str, mode: &str) -> Option<MeetingRecord> {
         self.update(id, |m| {
             if m.duration_ms != 0
@@ -599,7 +613,11 @@ fn list_in(dir: &Path) -> Vec<MeetingListItem> {
             summary_count: m.summaries.len(),
             recording_mode: m.recording_mode,
             project: m.project,
-            todo_count: m.todos.iter().filter(|t| !t.done).count(),
+            todo_count: m
+                .todos
+                .iter()
+                .filter(|t| !t.done && t.deleted_at.is_none())
+                .count(),
             todos: m.todos,
         })
     });
@@ -699,9 +717,9 @@ pub fn export_meeting_markdown(meeting: &MeetingRecord) -> String {
         format_ms_timestamp(meeting.duration_ms)
     ));
     out.push_str(&format!("- **发言句数**：{}\n\n", meeting.utterances.len()));
-    if !meeting.todos.is_empty() {
+    if meeting.todos.iter().any(|t| t.deleted_at.is_none()) {
         out.push_str("## 待办事项\n\n");
-        for t in &meeting.todos {
+        for t in meeting.todos.iter().filter(|t| t.deleted_at.is_none()) {
             out.push_str(&format!(
                 "- [{}] {}",
                 if t.done { "x" } else { " " },
@@ -713,8 +731,11 @@ pub fn export_meeting_markdown(meeting: &MeetingRecord) -> String {
             if !t.owner.is_empty() {
                 out.push_str(&format!(" · {}", t.owner));
             }
+            if !t.planned_date.is_empty() {
+                out.push_str(&format!(" · 计划 {}", t.planned_date));
+            }
             if !t.due_date.is_empty() {
-                out.push_str(&format!(" · {}", t.due_date));
+                out.push_str(&format!(" · 截止 {}", t.due_date));
             }
             if let Some(rule) = &t.repeat {
                 out.push_str(&format!(" · {}", rule.label()));
@@ -1024,9 +1045,16 @@ mod archive_tests {
                 m.project = "科研组".into();
                 m.todos.push(Todo {
                     text: "测试指标".into(),
+                    planned_date: "2027-01-01".into(),
+                    due_date: "2027-01-02".into(),
                     priority: crate::models::Priority::High,
                     owner: "我".into(),
                     at_ms: Some(1200),
+                    ..Default::default()
+                });
+                m.todos.push(Todo {
+                    text: "已回收的内容".into(),
+                    deleted_at: Some(1234),
                     ..Default::default()
                 });
                 Ok(())
@@ -1040,6 +1068,8 @@ mod archive_tests {
         );
         let md = export_meeting_markdown(&saved);
         assert!(md.contains("高优先级"));
+        assert!(md.contains("计划 2027-01-01 · 截止 2027-01-02"));
+        assert!(!md.contains("已回收的内容"));
         for value in ["科研组", "- [ ] 测试指标", "[00:01]", "注意检查", "稍后"] {
             assert!(md.contains(value), "{value}");
         }

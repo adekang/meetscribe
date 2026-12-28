@@ -6,6 +6,7 @@ mod media;
 mod mock;
 mod models;
 mod planner;
+mod reminders;
 mod session;
 mod storage;
 mod tingwu;
@@ -32,6 +33,7 @@ use tauri::{
 use uuid::Uuid;
 
 struct AppState {
+    reminders: reminders::Hub,
     tasks: Arc<tokio::sync::RwLock<()>>,
     operations: tokio::sync::Mutex<()>,
     media: media::Jobs,
@@ -271,6 +273,7 @@ fn get_settings(state: State<'_, AppState>) -> AppSettings {
 #[tauri::command]
 async fn save_settings(app: AppHandle, settings: AppSettings) -> Result<AppSettings, String> {
     let saved = desktop::save_settings(&app, settings)?;
+    app.state::<AppState>().reminders.wake();
     apply_native_window_theme(&app, &saved.theme);
     Ok(saved)
 }
@@ -339,7 +342,10 @@ async fn delete_meeting(state: State<'_, AppState>, id: String) -> Result<(), St
     if (busy(&status) && status.meeting_id.as_ref() == Some(&id)) || state.media.active(&id) {
         return Err("请先停止这场会议的录音或转写".into());
     }
-    state.meeting_store.delete(&id)
+    state
+        .meeting_store
+        .delete(&id)
+        .inspect(|_| state.reminders.changed(Some(&id)))
 }
 
 #[tauri::command]
@@ -807,6 +813,7 @@ pub fn run() {
             ));
 
             let state = AppState {
+                reminders: Default::default(),
                 tasks: Default::default(),
                 operations: Default::default(),
                 media: Default::default(),
@@ -825,6 +832,7 @@ pub fn run() {
             apply_native_window_theme(app.handle(), &settings_store.get().theme);
 
             desktop::setup(app)?;
+            reminders::start(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -841,6 +849,11 @@ pub fn run() {
             library::delete_bookmark,
             library::save_todo,
             library::delete_todo,
+            library::recycle_todo,
+            library::recycle_personal_todo,
+            reminders::reminder_popup,
+            reminders::reminder_action,
+            reminders::take_reminder_route,
             planner::preview_next_due,
             planner::project_occurrences,
             planner::get_task_review,

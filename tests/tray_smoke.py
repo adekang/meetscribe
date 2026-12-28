@@ -182,6 +182,19 @@ if demo:
             '() => window.__TAURI_INTERNALS__.invoke("get_recording_status")'
         )
 
+    def new_alarm(page, name, delay_ms=0):
+        return page.evaluate(
+            """async ([name,delay]) => {
+            const invoke=window.__TAURI_INTERNALS__.invoke;
+            const settings=await invoke("get_settings");
+            if (settings.llm.apiKey!=="test-only" || !settings.taskReminders || !settings.quietWhileRecording)
+                throw new Error("Isolated reminder QA settings required");
+            const items=await invoke("save_personal_todo", {task:{text:name,project:"QA",reminderAt:Date.now()+delay}});
+            return items.at(-1).id;
+        }""",
+            [name, delay_ms],
+        )
+
     def check_demo():
         with sync_playwright() as pw:
             first = wake()
@@ -191,6 +204,7 @@ if demo:
             page.get_by_text("继续", exact=True).wait_for()
             initial = status(page)
             assert initial["state"] == "paused"
+            quiet_id = new_alarm(page, "录音免打扰验收")
             send_close(first)
             second = wake()
             page = attach(pw)
@@ -206,6 +220,11 @@ if demo:
                 "background demo on disk",
             )
             assert not webviews()
+            # Force a second clock tick while the demo is running in the tray.
+            time.sleep(5.3)
+            tasks = json.loads((QA / "personal-todos.json").read_text(encoding="utf-8"))
+            assert next(t for t in tasks if t["id"] == quiet_id)["remindedAt"] is None
+            assert not webviews() and not visible(primary.pid)
             third = wake()
             page = attach(pw)
             page.get_by_text("暂停", exact=True).wait_for()
@@ -214,8 +233,60 @@ if demo:
             page.get_by_text("停止", exact=True).click()
             page.get_by_text("模拟演示", exact=True).wait_for()
             assert status(page)["state"] == "idle"
-            send_close(third)
             print("PASS: paused restore, tray-only demo writing, resume and stop")
+
+            def delayed_card():
+                return next(
+                    (
+                        p
+                        for c in page.context.browser.contexts
+                        for p in c.pages
+                        if "view=reminder" in p.url
+                    ),
+                    None,
+                )
+
+            page.wait_for_timeout(5500)
+            popup = wait_until(delayed_card, "deferred reminder after recording")
+            popup.get_by_text("录音免打扰验收", exact=True).wait_for(timeout=6000)
+            popup.get_by_label("关闭提醒").click()
+            page.wait_for_timeout(450)
+            assert popup.is_closed()
+            print("PASS: no reminder while paused/recording, delivered when idle")
+            new_alarm(page, "托盘中唤起待办", 6000)
+            send_close(third)
+            wait_until(
+                lambda: visible(primary.pid), "reminder from tray without main WebView"
+            )
+            popup = attach(pw)
+            assert "view=reminder" in popup.url
+            popup.get_by_text("托盘中唤起待办", exact=True).wait_for(timeout=6000)
+            popup.get_by_text("查看待办", exact=True).click()
+
+            def main_ready():
+                try:
+                    with opener.open(endpoint + "/json/list", timeout=0.3) as reply:
+                        return any(
+                            "tauri.localhost" in e.get("url", "")
+                            and "reminder" not in e["url"]
+                            for e in json.load(reply)
+                        )
+                except OSError:
+                    return False
+
+            wait_until(main_ready, "recreate main from reminder")
+            page = attach(pw)
+            page.locator(".task-center h1").filter(has_text="待办提醒").wait_for(
+                timeout=8000
+            )
+            page.locator(".agenda-item").get_by_text(
+                "托盘中唤起待办", exact=True
+            ).wait_for()
+            wait_until(lambda: len(visible(primary.pid)) == 1, "single main window")
+            send_close(visible(primary.pid)[0])
+            print(
+                "PASS: cold desktop card, main recreation into reminder list and WebView release"
+            )
 
 
 primary = start("--startup")

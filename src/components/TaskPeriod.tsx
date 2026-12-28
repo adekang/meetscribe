@@ -1,3 +1,4 @@
+import { TaskTiming } from './TaskSchedule';
 import { CalendarDays, ChevronLeft, ChevronRight, Mic, Pencil, UserRound } from 'lucide-react';
 import { plusDays } from '../shared/tasks';
 import { localDay, monday, periodTitle, repeatLabel, shiftMonth } from '../shared/planning';
@@ -141,6 +142,7 @@ export function AgendaItem({
               <span className="truncate">{task.owner}</span>
             </span>
           )}
+          {!preview && <TaskTiming task={task} board={board} showAlarm={board.page !== 'reminders'} />}
           {task.project && <span className="truncate">{task.project}</span>}
           {preview ? (
             <span className="text-brand-fg">预计 · {task.repeat && repeatLabel(task.repeat)}</span>

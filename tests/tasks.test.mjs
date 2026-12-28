@@ -201,3 +201,76 @@ test('subtask keyword finds its parent, and Markdown captures checklist, progres
   for (const text of ['每日复盘', '- [ ] 评审', '  - [x] 核对模型', '自评 4 / 5', '记录', '跟进'])
     assert.ok(report.includes(text), text);
 });
+
+import {
+  alarmTime,
+  dateTimeInput,
+  defaultAlarm,
+  reschedule,
+  shortcuts,
+} from '../src/shared/schedule.ts';
+
+test('plans have their own list and calendar without changing overdue status or reviews', () => {
+  const task = make({ id: 'a', plannedDate: today, dueDate: '2026-12-27' });
+  const future = make({ id: 'b', plannedDate: plusDays(today, 1), dueDate: plusDays(today, 4) });
+  const noPlan = make({ id: 'c', dueDate: today });
+  const trash = make({
+    id: 'd',
+    dueDate: today,
+    plannedDate: today,
+    deletedAt: 1,
+    createdAt: Date.parse(today + 'T09:00'),
+  });
+  const items = [future, noPlan, task, trash];
+  const plan = groupTasks(items, emptyFilters, today, 'plannedDate');
+  const due = groupTasks(items, emptyFilters, today);
+  assert.deepEqual(plan.groups.today, [task]);
+  assert.deepEqual(plan.groups.week, [future]);
+  assert.deepEqual(plan.groups.undated, [noPlan]);
+  assert.equal(plan.open, 3);
+  assert.deepEqual(due.groups.overdue, [task]);
+  assert.deepEqual(due.groups.today, [noPlan]);
+  assert.deepEqual(indexCalendar(items, [today], new Map(), 'plannedDate').get(today), [
+    { task, preview: false },
+  ]);
+  assert.deepEqual(indexCalendar(items, [today], new Map()).get(today), [
+    { task: noPlan, preview: false },
+  ]);
+  const summary = summarizePeriod(items, today, 'day');
+  assert.deepEqual(summary.pending, [noPlan]);
+  assert.equal(summary.created.length, 0);
+});
+
+test('rescheduling preserves the other date, follows calendar days, and moves only opted-in reminders', () => {
+  const task = make({
+    plannedDate: '2027-03-13',
+    dueDate: '2027-03-20',
+    reminderAt: new Date('2027-03-13T09:30').getTime(),
+    snoozedUntil: 1234,
+    remindedAt: 1234,
+  });
+  const moved = reschedule(task, 'plannedDate', '2027-03-14', true);
+  assert.equal(moved.dueDate, task.dueDate);
+  assert.equal(dateTimeInput(moved.reminderAt), '2027-03-14T09:30');
+  assert.equal(moved.remindedAt, null);
+  assert.equal(moved.snoozedUntil, null);
+  assert.equal(alarmTime(moved), moved.reminderAt);
+  assert.equal(alarmTime(task), 1234);
+  const later = reschedule(task, 'dueDate', '2027-03-21', false);
+  assert.equal(later.plannedDate, task.plannedDate);
+  assert.equal(later.reminderAt, task.reminderAt);
+  assert.equal(reschedule(task, 'plannedDate', '', true).reminderAt, task.reminderAt);
+  assert.equal(
+    dateTimeInput(defaultAlarm(task, new Date(today + 'T11:00').getTime())),
+    '2027-03-13T09:00',
+  );
+  assert.equal(
+    dateTimeInput(defaultAlarm(make(), new Date(today + 'T11:00').getTime())),
+    today + 'T11:30',
+  );
+  const dates = Object.fromEntries(shortcuts(today, '2026-12-31'));
+  assert.equal(dates['下周一'], '2027-01-04');
+  assert.equal(dates['延后 1 天'], '2027-01-01');
+  assert.equal(dates['延后 7 天'], '2027-01-07');
+  assert.equal(Object.fromEntries(shortcuts(today, '2020-01-01'))['延后 1 天'], '2026-12-29');
+});

@@ -1,4 +1,12 @@
-import type { CalendarMode, Frequency, RepeatRule, ReviewPeriod, Task, TaskReview } from './types';
+import type {
+  CalendarMode,
+  DateBasis,
+  Frequency,
+  RepeatRule,
+  ReviewPeriod,
+  Task,
+  TaskReview,
+} from './types';
 import { dateKey, plusDays, compareTasks, taskKey } from './tasks.ts';
 
 export const frequencyLabels: Record<Frequency, string> = {
@@ -67,13 +75,19 @@ export interface CalendarEntry {
   task: Task;
   preview: boolean;
 }
-export function indexCalendar(tasks: Task[], dateGrid: string[], previews: Map<string, string[]>) {
+export function indexCalendar(
+  tasks: Task[],
+  dateGrid: string[],
+  previews: Map<string, string[]>,
+  basis: DateBasis = 'dueDate',
+) {
   const byDay = new Map<string, CalendarEntry[]>(dateGrid.map((d) => [d, []]));
   for (const task of tasks) {
-    byDay.get(task.dueDate)?.push({ task, preview: false });
+    if (task.deletedAt != null || !task[basis]) continue;
+    byDay.get(task[basis])?.push({ task, preview: false });
     if (!task.done && task.repeat && !task.nextOccurrenceId) {
       for (const day of previews.get(taskKey(task)) ?? []) {
-        if (day <= task.dueDate) continue;
+        if (day <= task[basis]) continue;
         byDay.get(day)?.push({ task, preview: true });
       }
     }
@@ -100,6 +114,7 @@ export function summarizePeriod(tasks: Task[], date: string, period: ReviewPerio
   const created: Task[] = [];
   let onTime = 0;
   for (const task of tasks) {
+    if (task.deletedAt != null) continue;
     const c = map.get(localTimestamp(task.createdAt));
     if (c) {
       c.created++;
@@ -148,6 +163,7 @@ export function reviewMarkdown(data: PeriodSummary, review: TaskReview, filter?:
       const detail = [
         task.project,
         task.owner,
+        task.plannedDate && '计划 ' + task.plannedDate,
         task.dueDate && '截止 ' + task.dueDate,
         task.meetingTitle,
       ]

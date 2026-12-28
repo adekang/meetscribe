@@ -4,7 +4,7 @@ import { CalendarDays, Check, Plus, Repeat2 } from 'lucide-react';
 import { tauriApi } from '../api/tauriApi';
 import { calendarDays, dateTitle, indexCalendar, weekLabels } from '../shared/planning';
 import { plusDays, taskKey } from '../shared/tasks';
-import type { Priority, RepeatRule, Task } from '../shared/types';
+import type { DateBasis, Priority, RepeatRule, Task } from '../shared/types';
 import { AgendaItem, PeriodToolbar, type PeriodProps } from './TaskPeriod';
 
 const dots: Record<Priority, string> = {
@@ -14,7 +14,7 @@ const dots: Record<Priority, string> = {
   none: 'bg-muted',
 };
 
-function useSchedules(tasks: Task[], start: string, end: string) {
+function useSchedules(tasks: Task[], start: string, end: string, basis: DateBasis) {
   const [answer, setAnswer] = useState<{
     request: string;
     dates: Map<string, string[]>;
@@ -26,24 +26,25 @@ function useSchedules(tasks: Task[], start: string, end: string) {
         start,
         end,
         items: tasks
-          .filter((t) => !t.done && t.repeat && !t.nextOccurrenceId && t.dueDate < end)
+          .filter((t) => !t.done && t.repeat && !t.nextOccurrenceId && !!t[basis] && t[basis] < end)
           .map((t) => ({
             key: taskKey(t),
             dueDate: t.dueDate,
+            plannedDate: basis === 'plannedDate' ? t.plannedDate : '',
             repeat: t.repeat,
           })),
       }),
-    [tasks, start, end],
+    [tasks, start, end, basis],
   );
   useEffect(() => {
     let live = true;
     const { items } = JSON.parse(request) as {
-      items: { key: string; dueDate: string; repeat: RepeatRule }[];
+      items: { key: string; dueDate: string; plannedDate: string; repeat: RepeatRule }[];
     };
     if (start > end || !items.length) return;
     tauriApi.planner
       .project(
-        items.map(({ dueDate, repeat }) => ({ dueDate, repeat })),
+        items.map(({ dueDate, plannedDate, repeat }) => ({ dueDate, plannedDate, repeat })),
         start,
         end,
       )
@@ -71,10 +72,10 @@ export function TaskCalendar({ board, newTask, edit, jump }: PeriodProps & { new
   const week = calendarMode === 'week';
   const days = useMemo(() => calendarDays(selected, calendarMode), [selected, calendarMode]);
   const from = days[0] > today ? days[0] : today;
-  const projections = useSchedules(result.matched, from, days[days.length - 1]);
+  const projections = useSchedules(result.matched, from, days[days.length - 1], board.basis);
   const indexed = useMemo(
-    () => indexCalendar(result.matched, days, projections?.dates ?? noPreviews),
-    [result.matched, days, projections],
+    () => indexCalendar(result.matched, days, projections?.dates ?? noPreviews, board.basis),
+    [result.matched, days, projections, board.basis],
   );
   const entries = indexed.get(selected) ?? [];
   const open = entries.filter((e) => !e.preview && !e.task.done).length;
@@ -246,7 +247,7 @@ export function TaskCalendar({ board, newTask, edit, jump }: PeriodProps & { new
                 board.change({ view: 'undated' });
               }}
             >
-              待安排 · {result.groups.undated.length}
+              {board.basis === 'plannedDate' ? '未计划' : '待安排'} · {result.groups.undated.length}
             </button>
           </div>
         </div>

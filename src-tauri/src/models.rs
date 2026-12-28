@@ -145,6 +145,12 @@ pub struct AppSettings {
     pub shortcut_shift: bool,
     #[serde(default = "default_true")]
     pub auto_check_updates: bool,
+    #[serde(default = "default_true")]
+    pub task_reminders: bool,
+    #[serde(default = "default_true")]
+    pub quiet_while_recording: bool,
+    #[serde(default)]
+    pub hide_reminder_text: bool,
 }
 
 impl Default for AppSettings {
@@ -169,6 +175,9 @@ impl Default for AppSettings {
             global_shortcuts: false,
             shortcut_shift: false,
             auto_check_updates: true,
+            task_reminders: true,
+            quiet_while_recording: true,
+            hide_reminder_text: false,
         }
     }
 }
@@ -315,6 +324,12 @@ pub struct Todo {
     pub text: String,
     pub owner: String,
     pub due_date: String,
+    pub planned_date: String,
+    pub reminder_at: Option<i64>,
+    // These fields are set only by the native task lifecycle and reminder service.
+    pub reminded_at: Option<i64>,
+    pub snoozed_until: Option<i64>,
+    pub deleted_at: Option<i64>,
     pub done: bool,
     pub at_ms: Option<u64>,
     pub priority: Priority,

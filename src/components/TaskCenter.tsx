@@ -1,7 +1,9 @@
+import { BasisSwitch, TaskTiming } from './TaskSchedule';
+import { TaskTrash, TaskAlarms } from './TaskCollections';
 import { TaskCheck, Checklist } from './TaskChecklist';
 import { TaskCalendar } from './TaskCalendar';
 import { TaskReviewView } from './TaskReviewView';
-import { CalendarDays, BookOpenCheck, List } from 'lucide-react';
+import { Bell, Trash2, CalendarDays, BookOpenCheck, List } from 'lucide-react';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import {
   AlarmClock,
@@ -27,6 +29,7 @@ import {
 import { formatMsToTimestamp } from '../shared/defaults';
 import {
   bucketName,
+  plannedBucketName,
   buckets,
   emptyFilters,
   priorities,
@@ -64,9 +67,12 @@ const navLink =
 
 export function TaskNavigation({ board }: { board: TaskBoard }) {
   const { filters, change, result } = board;
+  const names = board.basis === 'plannedDate' ? plannedBucketName : bucketName;
   return (
     <div className="task-navigation min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-3 pb-2 [@media(max-height:760px)]:pt-1">
-      <div className="mb-1.5 px-2.5 text-xs font-medium text-muted">按时间</div>
+      <div className="mb-2 px-1">
+        <BasisSwitch board={board} />
+      </div>
       <div role="group" aria-label="按时间筛选" className="space-y-0.5">
         {(['all', ...buckets] as DateView[]).map((view) => {
           const Icon = dateIcons[view];
@@ -76,7 +82,7 @@ export function TaskNavigation({ board }: { board: TaskBoard }) {
               key={view}
               type="button"
               className={navLink}
-              aria-label={bucketName[view]}
+              aria-label={names[view]}
               aria-pressed={board.page === 'list' && filters.view === view}
               onClick={() => {
                 board.toPage('list');
@@ -84,7 +90,7 @@ export function TaskNavigation({ board }: { board: TaskBoard }) {
               }}
             >
               <Icon size={15} className={view === 'all' ? 'text-secondary' : colors[view]} />
-              <span className="truncate">{bucketName[view]}</span>
+              <span className="truncate">{names[view]}</span>
               <span
                 className={
                   'ml-auto text-xs font-medium tabular-nums ' +
@@ -96,6 +102,30 @@ export function TaskNavigation({ board }: { board: TaskBoard }) {
             </button>
           );
         })}
+      </div>
+      <div className="mt-2 space-y-0.5 border-t border-line pt-2">
+        {(
+          [
+            ['reminders', '待办提醒', Bell, board.alarms.length],
+            ['trash', '任务回收站', Trash2, board.removed.length],
+          ] as const
+        ).map(([key, name, Icon, count]) => (
+          <button
+            key={key}
+            type="button"
+            className={navLink}
+            aria-label={name}
+            aria-pressed={board.page === key}
+            onClick={() => {
+              board.toPage(key);
+              change(emptyFilters);
+            }}
+          >
+            <Icon size={15} />
+            {name}
+            <span className="ml-auto text-xs text-muted tabular-nums">{count}</span>
+          </button>
+        ))}
       </div>
       <div className="mt-4 mb-1.5 border-t border-line px-2.5 pt-4 [@media(max-height:760px)]:mt-2 [@media(max-height:760px)]:pt-2 text-xs font-medium text-muted">
         按来源
@@ -165,6 +195,7 @@ interface Props {
   sidebarOpen: boolean;
   expand: () => void;
   recordingLabel: string;
+  remindersEnabled: boolean;
   searchRef: RefObject<HTMLInputElement | null>;
 }
 
@@ -215,6 +246,14 @@ function CenterRow({
               )}
             </button>
           )}
+          <TaskTiming task={task} board={board} showPlan={board.basis !== 'plannedDate'} />
+          {board.basis === 'plannedDate' && task.dueDate && (
+            <span
+              className={!task.done && task.dueDate < board.today ? 'text-danger-fg' : 'text-secondary'}
+            >
+              截止 {task.dueDate}
+            </span>
+          )}
           {task.project && (
             <span className="inline-flex max-w-full items-center gap-1 truncate @min-[920px]:hidden">
               <FolderClosed size={12} className="shrink-0" />
@@ -239,7 +278,7 @@ function CenterRow({
           (bucket === 'overdue' || bucket === 'today' ? colors[bucket] : 'text-secondary')
         }
       >
-        {task.dueDate || '未设置'}
+        {task[board.basis] || '未设置'}
       </span>
       <div className="flex items-center">
         <PrioritySelect task={task} disabled={board.saving} save={board.changeTask} />
@@ -268,6 +307,7 @@ export function TaskCenter({
   sidebarOpen,
   expand,
   recordingLabel,
+  remindersEnabled,
   searchRef,
 }: Props) {
   const { filters: f, owners, projects, change, result, loading, error } = board;
@@ -283,12 +323,21 @@ export function TaskCenter({
   useEffect(() => {
     scroll.current?.scrollTo(0, 0);
     setCollapsed({});
-  }, [f]);
+  }, [f, board.basis]);
   const visible = buckets.filter(
     (key) => (f.view === 'all' || f.view === key) && result.groups[key].length,
   );
   const clear = () => change(emptyFilters);
-  const label = f.view === 'all' ? '待办中心' : bucketName[f.view];
+  const names = board.basis === 'plannedDate' ? plannedBucketName : bucketName;
+  const special = board.page === 'trash' || board.page === 'reminders';
+  const label =
+    board.page === 'trash'
+      ? '任务回收站'
+      : board.page === 'reminders'
+        ? '待办提醒'
+        : f.view === 'all'
+          ? '待办中心'
+          : names[f.view];
   return (
     <main
       className="task-center @container flex h-full min-w-0 flex-1 flex-col bg-canvas"
@@ -302,9 +351,11 @@ export function TaskCenter({
             </button>
           )}
           <h1 className="truncate text-[21px] font-semibold tracking-tight">{label}</h1>
-          <span className="hidden text-[13px] text-muted tabular-nums @min-[940px]:inline">
-            {f.view === 'all' ? result.open + ' 项未完成' : result.groups[f.view].length + ' 项'}
-          </span>
+          {!special && (
+            <span className="hidden text-[13px] text-muted tabular-nums @min-[940px]:inline">
+              {f.view === 'all' ? result.open + ' 项未完成' : result.groups[f.view].length + ' 项'}
+            </span>
+          )}
           <div className="flex gap-0.5 rounded-xl bg-elevated p-1" role="group" aria-label="待办视图">
             {(
               [
@@ -324,6 +375,9 @@ export function TaskCenter({
               </button>
             ))}
           </div>
+          {!sidebarOpen && (board.page === 'list' || board.page === 'calendar') && (
+            <BasisSwitch board={board} />
+          )}
           <div className="ml-auto flex items-center gap-2">
             {recordingLabel && (
               <button
@@ -419,7 +473,11 @@ export function TaskCenter({
           </button>
         </div>
       )}
-      {board.page === 'calendar' ? (
+      {board.page === 'trash' ? (
+        <TaskTrash board={board} />
+      ) : board.page === 'reminders' ? (
+        <TaskAlarms board={board} edit={edit} jump={jump} enabled={remindersEnabled} />
+      ) : board.page === 'calendar' ? (
         <TaskCalendar board={board} edit={edit} jump={jump} newTask={newTask} />
       ) : board.page === 'review' ? (
         <TaskReviewView board={board} edit={edit} jump={jump} />
@@ -463,7 +521,7 @@ export function TaskCenter({
                   <span>待办事项</span>
                   <span className="hidden @min-[920px]:block">项目</span>
                   <span>负责人</span>
-                  <span>截止日期</span>
+                  <span>{board.basis === 'plannedDate' ? '计划日期' : '截止日期'}</span>
                   <span>优先级</span>
                   <span className="text-right">操作</span>
                 </div>
@@ -481,7 +539,7 @@ export function TaskCenter({
                         onClick={() => setCollapsed((prev) => ({ ...prev, [key]: !hidden }))}
                       >
                         {hidden ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
-                        <span className={colors[key]}>{bucketName[key]}</span>
+                        <span className={colors[key]}>{names[key]}</span>
                         <span className="text-xs font-medium text-muted tabular-nums">
                           {group.length}
                         </span>

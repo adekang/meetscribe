@@ -75,11 +75,22 @@ export const tauriApi = {
     openRecordingsFolder: (customDir?: string) =>
       invoke<string>('open_recordings_folder', { customDir: customDir ?? null }),
   },
+  reminders: {
+    popup: () =>
+      invoke<{ title: string | null; count: number; at: number; theme: ThemeMode } | null>(
+        'reminder_popup',
+      ),
+    action: (action: 'close' | 'snooze' | 'open') => invoke<void>('reminder_action', { action }),
+    takeRoute: () => invoke<boolean>('take_reminder_route'),
+  },
   planner: {
     nextDue: (dueDate: string, repeat: RepeatRule) =>
       invoke<string | null>('preview_next_due', { schedule: { dueDate, repeat } }),
-    project: (schedules: { dueDate: string; repeat: RepeatRule }[], from: string, to: string) =>
-      invoke<string[][]>('project_occurrences', { schedules, from, to }),
+    project: (
+      schedules: { dueDate: string; plannedDate: string; repeat: RepeatRule }[],
+      from: string,
+      to: string,
+    ) => invoke<string[][]>('project_occurrences', { schedules, from, to }),
     review: (period: ReviewPeriod, date: string) =>
       invoke<{ review: TaskReview; days: [string, TaskReview][] }>('get_task_review', { period, date }),
     saveReview: (period: ReviewPeriod, date: string, review: TaskReview) =>
@@ -97,6 +108,10 @@ export const tauriApi = {
       invoke<MeetingRecord>('delete_bookmark', { id, bookmarkId }),
     todo: (id: string, todo: Todo) => invoke<MeetingRecord>('save_todo', { id, todo }),
     removeTodo: (id: string, todoId: string) => invoke<MeetingRecord>('delete_todo', { id, todoId }),
+    recycle: (id: string, todoId: string, action: 'restore' | 'purge') =>
+      invoke<MeetingRecord>('recycle_todo', { id, todoId, action, confirm: action === 'purge' }),
+    recyclePersonal: (todoId: string, action: 'restore' | 'purge') =>
+      invoke<PersonalTodo[]>('recycle_personal_todo', { todoId, action, confirm: action === 'purge' }),
     personal: () => invoke<PersonalTodo[]>('list_personal_todos'),
     savePersonal: (task: PersonalTodo) => invoke<PersonalTodo[]>('save_personal_todo', { task }),
     deletePersonal: (todoId: string) => invoke<PersonalTodo[]>('delete_personal_todo', { todoId }),
