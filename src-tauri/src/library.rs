@@ -1,5 +1,5 @@
 use crate::llm::library_completion;
-use crate::models::{Bookmark, LlmSettings, MeetingListItem, MeetingRecord, Todo};
+use crate::models::{Bookmark, LlmSettings, MeetingListItem, MeetingRecord, PersonalTodo, Todo};
 use crate::storage::{resolve_speaker_name, MeetingStore};
 use crate::AppState;
 use chrono::{Local, NaiveDate, TimeZone};
@@ -38,17 +38,19 @@ pub(crate) async fn purge_meeting(
 
 #[tauri::command]
 pub(crate) fn set_project(state: State<'_, AppState>, id: String, project: String) -> RecordResult {
+    let project = project_name(&project)?;
     state.meeting_store.update(&id, |m| {
-        let project = project.trim();
-        if project == "/" {
-            return Err("请换一个项目名称".into());
-        }
-        if project.chars().count() > 80 || project.chars().any(char::is_control) {
-            return Err("请使用不超过 80 个字的单行项目名称".into());
-        }
-        m.project = project.to_owned();
+        m.project = project;
         Ok(())
     })
+}
+
+fn project_name(project: &str) -> Result<String, String> {
+    let project = project.trim();
+    if project == "/" || project.chars().count() > 80 || project.chars().any(char::is_control) {
+        return Err("请使用不超过 80 个字的有效项目名称".into());
+    }
+    Ok(project.to_owned())
 }
 
 #[tauri::command]
@@ -72,81 +74,127 @@ pub(crate) fn delete_bookmark(
     })
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct TodoItem {
-    meeting_id: String,
-    meeting_title: String,
-    project: String,
-    #[serde(flatten)]
-    todo: Todo,
-}
-
-#[tauri::command]
-pub(crate) async fn list_todos(state: State<'_, AppState>) -> Result<Vec<TodoItem>, String> {
-    let store = Arc::clone(&state.meeting_store);
-    tauri::async_runtime::spawn_blocking(move || {
-        let mut tasks = Vec::new();
-        store.scan(|m| {
-            for todo in m.todos {
-                tasks.push(TodoItem {
-                    meeting_id: m.id.clone(),
-                    meeting_title: m.title.clone(),
-                    project: m.project.clone(),
-                    todo,
-                });
-            }
-        });
-        tasks.sort_by(|a, b| {
-            let key = |t: &Todo| (t.done, t.due_date.is_empty());
-            key(&a.todo)
-                .cmp(&key(&b.todo))
-                .then_with(|| a.todo.due_date.cmp(&b.todo.due_date))
-                .then_with(|| b.meeting_id.cmp(&a.meeting_id))
-        });
-        tasks
-    })
-    .await
-    .map_err(|e| e.to_string())
-}
-
 fn valid_date(date: &str) -> bool {
     date.is_empty() || (date.len() == 10 && NaiveDate::parse_from_str(date, "%Y-%m-%d").is_ok())
 }
 
-fn apply_todo(record: &mut MeetingRecord, mut todo: Todo) -> Result<(), String> {
-    todo.text = todo.text.trim().to_string();
-    todo.owner = todo.owner.trim().to_string();
-    todo.due_date = todo.due_date.trim().to_string();
+// Both stores use the same validation and completion semantics. The native side
+// owns IDs, completion times and the original location of an existing task.
+fn prepare_todo(todo: &mut Todo, previous: Option<&Todo>) -> Result<(), String> {
+    todo.text = todo.text.trim().to_owned();
+    todo.owner = todo.owner.trim().to_owned();
+    todo.due_date = todo.due_date.trim().to_owned();
     if todo.text.is_empty() {
         return Err("待办事项不能为空".into());
     }
     if !valid_date(&todo.due_date) {
-        return Err("截止日期格式应为 YYYY-MM-DD".into());
+        return Err("截止日期无效，请使用 YYYY-MM-DD".into());
     }
-    if todo.id.is_empty() {
+    if let Some(old) = previous {
+        todo.at_ms = old.at_ms;
+        todo.source_utterance_id
+            .clone_from(&old.source_utterance_id);
+    } else if todo.id.is_empty() {
         todo.id = Uuid::new_v4().to_string();
-        record.todos.push(todo);
     } else {
-        let target = record
-            .todos
-            .iter_mut()
-            .find(|t| t.id == todo.id)
-            .ok_or("找不到此待办")?;
-        *target = todo;
+        return Err("待办已不存在，请刷新后重试".into());
+    }
+    todo.completed_at = if !todo.done {
+        None
+    } else if let Some(old) = previous.filter(|t| t.done) {
+        old.completed_at
+    } else {
+        Some(chrono::Utc::now().timestamp_millis())
+    };
+    Ok(())
+}
+
+fn apply_todo(record: &mut MeetingRecord, mut todo: Todo) -> Result<(), String> {
+    let existing = record
+        .todos
+        .iter_mut()
+        .find(|t| t.id == todo.id && !todo.id.is_empty());
+    prepare_todo(&mut todo, existing.as_deref())?;
+    if let Some(t) = existing {
+        *t = todo;
+    } else {
+        if let Some(source) = &todo.source_utterance_id {
+            let u = record
+                .utterances
+                .iter()
+                .find(|u| u.id == *source && u.is_final)
+                .ok_or("来源发言已不存在")?;
+            todo.at_ms = Some(u.start_ms);
+        }
+        record.todos.push(todo);
+    }
+    Ok(())
+}
+
+fn apply_personal(items: &mut Vec<PersonalTodo>, mut task: PersonalTodo) -> Result<(), String> {
+    task.project = project_name(&task.project)?;
+    let existing = items
+        .iter_mut()
+        .find(|t| t.todo.id == task.todo.id && !task.todo.id.is_empty());
+    prepare_todo(&mut task.todo, existing.as_ref().map(|t| &t.todo))?;
+    task.todo.at_ms = None;
+    task.todo.source_utterance_id = None;
+    if let Some(t) = existing {
+        *t = task;
+    } else {
+        items.push(task);
     }
     Ok(())
 }
 
 #[tauri::command]
+pub(crate) fn list_personal_todos(state: State<'_, AppState>) -> Result<Vec<PersonalTodo>, String> {
+    state.meeting_store.personal_todos()
+}
+
+#[tauri::command]
+pub(crate) fn save_personal_todo(
+    state: State<'_, AppState>,
+    task: PersonalTodo,
+) -> Result<Vec<PersonalTodo>, String> {
+    let _permit = state.task_permit()?;
+    state
+        .meeting_store
+        .edit_personal(|items| apply_personal(items, task))
+}
+
+#[tauri::command]
+pub(crate) fn delete_personal_todo(
+    state: State<'_, AppState>,
+    todo_id: String,
+) -> Result<Vec<PersonalTodo>, String> {
+    let _permit = state.task_permit()?;
+    state.meeting_store.edit_personal(|items| {
+        let i = items
+            .iter()
+            .position(|t| t.todo.id == todo_id)
+            .ok_or("待办已不存在")?;
+        items.remove(i);
+        Ok(())
+    })
+}
+
+#[tauri::command]
 pub(crate) fn save_todo(state: State<'_, AppState>, id: String, todo: Todo) -> RecordResult {
+    let _permit = state.task_permit()?;
     state.meeting_store.update(&id, |m| apply_todo(m, todo))
 }
 
 #[tauri::command]
 pub(crate) fn delete_todo(state: State<'_, AppState>, id: String, todo_id: String) -> RecordResult {
+    let _permit = state.task_permit()?;
     state.meeting_store.update(&id, |m| {
-        m.todos.retain(|t| t.id != todo_id);
+        let i = m
+            .todos
+            .iter()
+            .position(|t| t.id == todo_id)
+            .ok_or("待办已不存在")?;
+        m.todos.remove(i);
         Ok(())
     })
 }
@@ -385,11 +433,10 @@ fn parse_tasks(raw: &str, meeting: &MeetingRecord) -> Result<Vec<Todo>, String> 
             continue;
         }
         let due_date = item.due_date.unwrap_or_default();
-        let at_ms = item
+        let source = item
             .source
             .and_then(|n| n.checked_sub(1))
-            .and_then(|idx| meeting.utterances.get(idx))
-            .map(|u| u.start_ms);
+            .and_then(|idx| meeting.utterances.get(idx));
         result.push(Todo {
             text,
             owner: item.owner.unwrap_or_default(),
@@ -398,7 +445,8 @@ fn parse_tasks(raw: &str, meeting: &MeetingRecord) -> Result<Vec<Todo>, String> 
             } else {
                 String::new()
             },
-            at_ms,
+            at_ms: source.map(|u| u.start_ms),
+            source_utterance_id: source.map(|u| u.id.clone()),
             ..Default::default()
         });
     }
@@ -528,17 +576,116 @@ mod tests {
             }
         )
         .is_err());
-        let source = TodoItem {
-            todo: m.todos[0].clone(),
-            meeting_id: m.id,
-            meeting_title: m.title,
-            project: m.project,
-        };
-        let item = serde_json::to_value(source).unwrap();
-        assert_eq!(item["meetingId"], "mtg-test");
+        let item = serde_json::to_value(&m.todos[0]).unwrap();
         assert_eq!(item["atMs"], 1234);
+        assert_eq!(item["sourceUtteranceId"], "u1");
         assert_eq!(item["dueDate"], "2027-01-02");
-        assert_eq!(item["meetingTitle"], "项目评审");
+        assert!(item["completedAt"].as_i64().is_some());
+        assert_eq!(item["priority"], "none");
+    }
+
+    #[test]
+    fn legacy_tasks_and_exact_sources_survive_edits() {
+        let mut m = sample();
+        let old: Todo = serde_json::from_value(
+            json!({"text":"旧待办","atMs":0,"done":false,"dueDate":"2026-12-31"}),
+        )
+        .unwrap();
+        assert_eq!(old.priority, crate::models::Priority::None);
+        assert_eq!(old.source_utterance_id, None);
+        apply_todo(&mut m, old).unwrap();
+        assert_eq!(m.todos[0].at_ms, Some(0));
+        let mut t = Todo {
+            text: "  复核实验  ".into(),
+            source_utterance_id: Some("u1".into()),
+            priority: crate::models::Priority::High,
+            ..Default::default()
+        };
+        apply_todo(&mut m, t.clone()).unwrap();
+        assert_eq!(m.todos[1].text, "复核实验");
+        assert_eq!(m.todos[1].at_ms, Some(1234));
+        t.source_utterance_id = Some("missing".into());
+        assert!(apply_todo(&mut m, t).is_err());
+        let mut edited = m.todos[1].clone();
+        edited.done = true;
+        edited.at_ms = None;
+        edited.source_utterance_id = None;
+        apply_todo(&mut m, edited.clone()).unwrap();
+        assert_eq!(m.todos[1].at_ms, Some(1234));
+        assert_eq!(m.todos[1].source_utterance_id.as_deref(), Some("u1"));
+        let completed = m.todos[1].completed_at.unwrap();
+        edited.owner = "林晓".into();
+        apply_todo(&mut m, edited.clone()).unwrap();
+        assert_eq!(m.todos[1].completed_at, Some(completed));
+        edited.done = false;
+        apply_todo(&mut m, edited).unwrap();
+        assert_eq!(m.todos[1].completed_at, None);
+    }
+
+    #[test]
+    fn standalone_tasks_are_durable_and_not_fake_meetings() {
+        let root = std::env::temp_dir().join(format!("meetscribe_personal_{}", Uuid::new_v4()));
+        let store = MeetingStore::new(&root);
+        assert!(store.personal_todos().unwrap().is_empty());
+        let item = PersonalTodo {
+            project: "  材料库 ".into(),
+            todo: Todo {
+                text: " 发报告 ".into(),
+                at_ms: Some(1),
+                source_utterance_id: Some("u1".into()),
+                priority: crate::models::Priority::High,
+                ..Default::default()
+            },
+        };
+        let tasks = store.edit_personal(|v| apply_personal(v, item)).unwrap();
+        assert!(store.list().is_empty());
+        let mut task = tasks[0].clone();
+        assert_eq!(task.project, "材料库");
+        assert_eq!(task.todo.text, "发报告");
+        assert!(task.todo.source_utterance_id.is_none() && task.todo.at_ms.is_none());
+        let id = task.todo.id.clone();
+        task.todo.done = true;
+        store
+            .edit_personal(|v| apply_personal(v, task.clone()))
+            .unwrap();
+        let reopened = MeetingStore::new(&root);
+        let current = reopened.personal_todos().unwrap();
+        assert_eq!(current[0].todo.id, id);
+        assert!(current[0].todo.completed_at.is_some());
+        let entry = serde_json::to_value(&current[0]).unwrap();
+        assert_eq!(entry["priority"], "high");
+        assert_eq!(entry["project"], "材料库");
+        task.todo.due_date = "2025-02-29".into();
+        assert!(reopened
+            .edit_personal(|v| apply_personal(v, task.clone()))
+            .is_err());
+        task.todo.due_date.clear();
+        task.todo.id = "stale".into();
+        assert!(reopened.edit_personal(|v| apply_personal(v, task)).is_err());
+        assert_eq!(reopened.personal_todos().unwrap()[0].todo.id, id);
+        let meeting = store.create(None, None, None).unwrap();
+        store
+            .update(&meeting.id, |m| {
+                apply_todo(
+                    m,
+                    Todo {
+                        text: "参会任务".into(),
+                        ..Default::default()
+                    },
+                )
+            })
+            .unwrap();
+        assert_eq!(store.list()[0].todos.len(), 1);
+        store.delete(&meeting.id).unwrap();
+        assert!(store.list().is_empty());
+        assert_eq!(store.personal_todos().unwrap().len(), 1);
+        store.restore(&meeting.id).unwrap();
+        assert_eq!(store.list()[0].todos[0].text, "参会任务");
+        let path = root.join("personal-todos.json");
+        std::fs::write(&path, b"broken").unwrap();
+        assert!(store.edit_personal(|_| Ok(())).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), b"broken");
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

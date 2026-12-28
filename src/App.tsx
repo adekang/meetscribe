@@ -1,3 +1,7 @@
+import { TaskCenter, TaskNavigation } from './components/TaskCenter';
+import { TaskEditor, type TaskDraft } from './components/TaskEditor';
+import { useTasks } from './shared/useTasks';
+import { fromUtterance, newTask, emptyFilters, taskMatches, taskBucket } from './shared/tasks';
 import { listen } from '@tauri-apps/api/event';
 import { LibraryPanel, Recovery, type Panel } from './components/LibraryPanel';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -22,6 +26,7 @@ import type {
   RecordingMode,
   RecordingStatusEvent,
   ThemeMode,
+  Task,
   TranscriptUtterance,
 } from './shared/types';
 
@@ -80,6 +85,24 @@ const MainDesktopApp: React.FC = () => {
 
   // Resizable & collapsible panes
   const [panel, setPanel] = useState<Panel>('summary');
+  const [taskMode, setTaskMode] = useState(false);
+  const taskModeRef = useRef(false);
+  taskModeRef.current = taskMode;
+  const [taskDraft, setTaskDraft] = useState<TaskDraft | null>(null);
+  const taskSearchRef = useRef<HTMLInputElement | null>(null);
+  const collapsedForTasks = useRef(false);
+  const openTasks = () => {
+    if (taskMode) return;
+    collapsedForTasks.current = !sidebarOpen;
+    setSidebarOpen(true);
+    setSeek(null);
+    setAudioLevels({ system: 0, mic: 0 });
+    setTaskMode(true);
+  };
+  const openMeetings = () => {
+    if (taskMode && collapsedForTasks.current) setSidebarOpen(false);
+    setTaskMode(false);
+  };
   const [trash, setTrash] = useState(false);
   const [media, setMedia] = useState<MediaProgress | null>(null);
   const [seek, setSeek] = useState<Seek | null>(null);
@@ -104,13 +127,15 @@ const MainDesktopApp: React.FC = () => {
   const [streamingSummary, setStreamingSummary] = useState('');
   const [summaryError, setSummaryError] = useState<string | null>(null);
 
-  const updateBlocker = recordingBusy
-    ? '请先停止并保存当前录音，再安装更新。'
-    : media
-      ? '正在处理音视频，请等待任务结束后再安装。'
-      : activeSummaryReqId
-        ? '正在生成纪要，请等待任务结束后再安装。'
-        : '';
+  const updateBlocker = taskDraft
+    ? '待办尚未保存，请先完成编辑。'
+    : recordingBusy
+      ? '请先停止并保存当前录音，再安装更新。'
+      : media
+        ? '正在处理音视频，请等待任务结束后再安装。'
+        : activeSummaryReqId
+          ? '正在生成纪要，请等待任务结束后再安装。'
+          : '';
   const updates = useAppUpdates(
     settingsLoaded && mediaLoaded && settings.autoCheckUpdates && !settingsModal.open,
     updateBlocker,
@@ -138,14 +163,22 @@ const MainDesktopApp: React.FC = () => {
   }, []);
 
   const loadId = useRef(0);
-  const loadMeeting = useCallback(async (id: string) => {
-    const token = ++loadId.current;
-    const rec = await tauriApi.meetings.get(id);
-    if (token !== loadId.current) return;
-    setActiveMeeting(rec);
-    setInterimMap({});
-    setSummaryError(null);
-  }, []);
+  const loadMeeting = useCallback(
+    async (id: string) => {
+      const token = ++loadId.current;
+      const rec = await tauriApi.meetings.get(id);
+      if (token !== loadId.current) return false;
+      if (!rec) {
+        showToast('未找到来源会议，请刷新后重试');
+        return false;
+      }
+      setActiveMeeting(rec);
+      setInterimMap({});
+      setSummaryError(null);
+      return true;
+    },
+    [showToast],
+  );
 
   // Live 1s timer while recording (restores exact elapsed time if main window was reopened from tray)
   useEffect(() => {
@@ -201,30 +234,6 @@ const MainDesktopApp: React.FC = () => {
     const opened = await tauriApi.caption.toggle();
     setCaptionOpen(opened);
   }, []);
-
-  // Global keyboard shortcuts
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (document.querySelector('dialog[open], .modal-backdrop') && e.key !== ',') return;
-      const mod = e.ctrlKey || e.metaKey;
-      if (mod && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        searchInputRef.current?.focus();
-        searchInputRef.current?.select();
-      } else if (mod && e.key === ',') {
-        e.preventDefault();
-        setPreviewTheme(null);
-        setSettingsModal((prev) =>
-          prev.open ? { ...prev, open: false } : { open: true, tab: 'tingwu' },
-        );
-      } else if (e.altKey && !mod && e.key.toLowerCase() === 'c') {
-        e.preventDefault();
-        void handleToggleCaption();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleToggleCaption]);
 
   // Push latest 3 lines to floating caption window
   const pushCaptions = useCallback(
@@ -318,7 +327,7 @@ const MainDesktopApp: React.FC = () => {
 
     void tauriApi.audio
       .onLevels((levels) => {
-        setAudioLevels(levels);
+        if (!taskModeRef.current) setAudioLevels(levels);
       })
       .then((u) => (mounted ? unlisteners.push(u) : u()));
 
@@ -449,13 +458,22 @@ const MainDesktopApp: React.FC = () => {
     await refreshMeetingList();
   };
 
-  const handleSelectMeeting = async (id: string, atMs?: number | null, play = false) => {
+  const handleSelectMeeting = async (
+    id: string,
+    atMs?: number | null,
+    play = false,
+    utteranceId?: string | null,
+  ) => {
     if (recordingBusy && recordingStatus.meetingId !== id) {
       showToast('正在记录中，请先停止记录再切换会议');
       return;
     }
-    if (activeMeetingRef.current?.id !== id) await loadMeeting(id);
-    setSeek(atMs != null ? { id, atMs, play } : null);
+    if (activeMeetingRef.current?.id !== id) {
+      const loaded = await loadMeeting(id);
+      if (!loaded) return;
+    }
+    openMeetings();
+    setSeek(atMs != null ? { id, atMs, play, utteranceId } : null);
   };
 
   const handleDeleteMeeting = async (id: string) => {
@@ -641,6 +659,83 @@ const MainDesktopApp: React.FC = () => {
     },
     [refreshMeetingList],
   );
+  // A checkbox should not cause a full rescan of every transcript or replace
+  // newer recording state with a snapshot from a completed task write.
+  const updateMeetingTasks = useCallback((record: MeetingRecord) => {
+    setActiveMeeting((old) =>
+      old?.id === record.id && old.updatedAt <= record.updatedAt
+        ? { ...old, todos: record.todos, updatedAt: record.updatedAt }
+        : old,
+    );
+    setMeetings((list) =>
+      list.map((item) =>
+        item.id === record.id && item.updatedAt <= record.updatedAt
+          ? {
+              ...item,
+              todos: record.todos,
+              todoCount: record.todos.filter((t) => !t.done).length,
+              updatedAt: record.updatedAt,
+            }
+          : item,
+      ),
+    );
+  }, []);
+  const board = useTasks(meetings, updateMeetingTasks, showToast);
+  const addFromCenter = useCallback(() => {
+    const task = newTask();
+    task.project = board.filters.project ?? '';
+    task.owner = board.filters.owner ?? '';
+    if (board.filters.priority !== 'all') task.priority = board.filters.priority;
+    if (board.filters.view === 'today') task.dueDate = board.today;
+    setTaskDraft({ task, chooseSource: true });
+  }, [board.filters, board.today]);
+  // Global keyboard shortcuts
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        document.querySelector('dialog[open]') ||
+        (document.querySelector('.modal-backdrop') && e.key !== ',')
+      )
+        return;
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        const input = taskMode ? taskSearchRef.current : searchInputRef.current;
+        input?.focus();
+        input?.select();
+      } else if (taskMode && mod && e.key.toLowerCase() === 'n') {
+        e.preventDefault();
+        addFromCenter();
+      } else if (mod && e.key === ',') {
+        e.preventDefault();
+        setPreviewTheme(null);
+        setSettingsModal((prev) =>
+          prev.open ? { ...prev, open: false } : { open: true, tab: 'tingwu' },
+        );
+      } else if (e.altKey && !mod && e.key.toLowerCase() === 'c') {
+        e.preventDefault();
+        void handleToggleCaption();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleToggleCaption, taskMode, addFromCenter]);
+
+  const saveDraft = async (task: Task) => {
+    await board.mutate(task);
+    if (taskMode) {
+      const f = board.filters;
+      if (
+        !task.id &&
+        (!taskMatches(task, f) || (f.view !== 'all' && taskBucket(task, board.today) !== f.view))
+      )
+        board.change(emptyFilters);
+    } else if (!task.id && task.meetingId === activeMeetingRef.current?.id) {
+      setPanel('tasks');
+      setSummaryOpen(true);
+    }
+    showToast(task.id ? '待办已更新' : '已添加待办');
+  };
   const showPanel = (next: Panel) => {
     setPanel(next);
     setSummaryOpen(true);
@@ -661,6 +756,7 @@ const MainDesktopApp: React.FC = () => {
           await refreshMeetingList();
           const status = await tauriApi.recording.status();
           if (status.state === 'idle' || status.state === 'error') {
+            setTaskMode(false);
             setActiveMeeting(record);
             setInterimMap({});
             setSeek(null);
@@ -716,7 +812,7 @@ const MainDesktopApp: React.FC = () => {
     summaryWidth,
     Math.max(300, windowWidth - (sidebarOpen ? Math.min(sidebarWidth, windowWidth - 740) : 0) - 464),
   );
-  const leftWidth = summaryOpen ? Math.min(sidebarWidth, windowWidth - 740) : sidebarWidth;
+  const leftWidth = summaryOpen && !taskMode ? Math.min(sidebarWidth, windowWidth - 740) : sidebarWidth;
   const tingwuConfigured = Boolean(
     settings.tingwu.accessKeyId.trim() &&
       settings.tingwu.accessKeySecret.trim() &&
@@ -733,7 +829,10 @@ const MainDesktopApp: React.FC = () => {
           <Sidebar
             width={leftWidth}
             updateLabel={updates.notice}
-            onTasks={() => showPanel('all')}
+            onTasks={openTasks}
+            onMeetings={openMeetings}
+            taskCount={board.open}
+            taskNavigation={taskMode ? <TaskNavigation board={board} /> : null}
             onTrash={() => setTrash(true)}
             onImport={() => void handleImport()}
             mediaBusy={!!media}
@@ -761,94 +860,133 @@ const MainDesktopApp: React.FC = () => {
         </>
       )}
 
-      <TranscriptView
-        onUpdate={updateRecord}
-        projects={[...new Set(meetings.map((m) => m.project).filter(Boolean))]}
-        seek={seek}
-        notify={showToast}
-        media={media}
-        onImport={() => void handleImport()}
-        onMark={handleMark}
-        onPause={() =>
-          void tauriApi.recording
-            .pause(recordingStatus.state !== 'paused')
-            .catch((e) => showToast(String(e)))
-        }
-        onTranscribe={async () => {
-          if (!activeMeeting) return;
-          if (!tingwuConfigured) {
-            setSettingsModal({ open: true, tab: 'tingwu' });
-            return;
+      {taskMode ? (
+        <TaskCenter
+          board={board}
+          sidebarOpen={sidebarOpen}
+          expand={() => setSidebarOpen(true)}
+          searchRef={taskSearchRef}
+          newTask={addFromCenter}
+          edit={(task) => setTaskDraft({ task })}
+          jump={(task) => {
+            if (task.meetingId)
+              void handleSelectMeeting(task.meetingId, task.atMs, false, task.sourceUtteranceId);
+          }}
+          recordingLabel={
+            recordingBusy ? (recordingStatus.state === 'paused' ? '已暂停' : '录音中') : ''
           }
-          try {
-            const saved = await tauriApi.media.transcribe(activeMeeting.id);
-            updateRecord(saved);
-            showToast(saved.utterances.length ? '转写完成' : '转写结束，未识别到语音');
-          } catch (e) {
-            showToast(String(e));
-          }
-        }}
-        meeting={activeMeeting}
-        interimUtterances={interimUtterances}
-        recordingStatus={recordingStatus}
-        recordingElapsedSec={recordingElapsedSec}
-        audioLevels={audioLevels}
-        captureMode={captureMode}
-        captionOpen={captionOpen}
-        autoScroll={settings.autoScroll}
-        resolvedTheme={resolvedTheme}
-        sidebarOpen={sidebarOpen}
-        summaryOpen={summaryOpen}
-        searchInputRef={searchInputRef}
-        onToggleSidebar={() => setSidebarOpen((v) => !v)}
-        onToggleSummary={() => setSummaryOpen((v) => !v)}
-        onChangeCaptureMode={(mode) => setCaptureMode(mode)}
-        onStartRecording={handleStartRecording}
-        onStopRecording={handleStopRecording}
-        onToggleCaption={handleToggleCaption}
-        onToggleAutoScroll={handleToggleAutoScroll}
-        onRenameMeeting={handleRenameMeeting}
-        onRenameSpeaker={handleRenameSpeaker}
-        onUpdateUtterance={handleUpdateUtterance}
-        onExportMarkdown={handleExportMarkdown}
-        onOpenSettings={() => setSettingsModal({ open: true, tab: 'tingwu' })}
-      />
-
-      {summaryOpen && (
+          returnToMeeting={openMeetings}
+        />
+      ) : (
         <>
-          <div
-            className={`pane-resizer ${resizingSide === 'right' ? 'active' : ''}`}
-            onMouseDown={() => setResizingSide('right')}
-            title="拖动调整 AI 纪要面板宽度"
-          />
-          <LibraryPanel
-            panel={panel}
-            setPanel={setPanel}
-            width={shownWidth}
-            onClose={() => setSummaryOpen(false)}
-            onSettings={() => setSettingsModal({ open: true, tab: 'llm' })}
-            meeting={activeMeeting}
+          <TranscriptView
+            onTask={(utterance) => {
+              if (activeMeeting)
+                setTaskDraft({ task: fromUtterance(activeMeeting, utterance), quote: utterance.text });
+            }}
             onUpdate={updateRecord}
+            projects={[...new Set(meetings.map((m) => m.project).filter(Boolean))]}
+            seek={seek}
             notify={showToast}
-            onJump={(id, atMs) => void handleSelectMeeting(id, atMs, panel === 'bookmarks')}
-          >
-            <SummaryPanel
-              meeting={activeMeeting}
-              selectedTemplateId={selectedTemplateId}
-              streamingText={streamingSummary}
-              isGenerating={Boolean(activeSummaryReqId)}
-              summaryError={summaryError}
-              hasCustomPrompt={Boolean(settings.customPrompt.trim())}
-              onSelectTemplate={setSelectedTemplateId}
-              onGenerate={handleGenerateSummary}
-              onCancel={handleCancelSummary}
-              onDeleteSummary={handleDeleteSummary}
-              onOpenSettings={() => setSettingsModal({ open: true, tab: 'llm' })}
-            />
-          </LibraryPanel>
+            media={media}
+            onImport={() => void handleImport()}
+            onMark={handleMark}
+            onPause={() =>
+              void tauriApi.recording
+                .pause(recordingStatus.state !== 'paused')
+                .catch((e) => showToast(String(e)))
+            }
+            onTranscribe={async () => {
+              if (!activeMeeting) return;
+              if (!tingwuConfigured) {
+                setSettingsModal({ open: true, tab: 'tingwu' });
+                return;
+              }
+              try {
+                const saved = await tauriApi.media.transcribe(activeMeeting.id);
+                updateRecord(saved);
+                showToast(saved.utterances.length ? '转写完成' : '转写结束，未识别到语音');
+              } catch (e) {
+                showToast(String(e));
+              }
+            }}
+            meeting={activeMeeting}
+            interimUtterances={interimUtterances}
+            recordingStatus={recordingStatus}
+            recordingElapsedSec={recordingElapsedSec}
+            audioLevels={audioLevels}
+            captureMode={captureMode}
+            captionOpen={captionOpen}
+            autoScroll={settings.autoScroll}
+            resolvedTheme={resolvedTheme}
+            sidebarOpen={sidebarOpen}
+            summaryOpen={summaryOpen}
+            searchInputRef={searchInputRef}
+            onToggleSidebar={() => setSidebarOpen((v) => !v)}
+            onToggleSummary={() => setSummaryOpen((v) => !v)}
+            onChangeCaptureMode={(mode) => setCaptureMode(mode)}
+            onStartRecording={handleStartRecording}
+            onStopRecording={handleStopRecording}
+            onToggleCaption={handleToggleCaption}
+            onToggleAutoScroll={handleToggleAutoScroll}
+            onRenameMeeting={handleRenameMeeting}
+            onRenameSpeaker={handleRenameSpeaker}
+            onUpdateUtterance={handleUpdateUtterance}
+            onExportMarkdown={handleExportMarkdown}
+            onOpenSettings={() => setSettingsModal({ open: true, tab: 'tingwu' })}
+          />
+
+          {summaryOpen && (
+            <>
+              <div
+                className={`pane-resizer ${resizingSide === 'right' ? 'active' : ''}`}
+                onMouseDown={() => setResizingSide('right')}
+                title="拖动调整 AI 纪要面板宽度"
+              />
+              <LibraryPanel
+                panel={panel}
+                setPanel={setPanel}
+                width={shownWidth}
+                onClose={() => setSummaryOpen(false)}
+                onSettings={() => setSettingsModal({ open: true, tab: 'llm' })}
+                meeting={activeMeeting}
+                onUpdate={updateRecord}
+                notify={showToast}
+                board={board}
+                onCenter={openTasks}
+                onEditTask={setTaskDraft}
+                onJump={(id, atMs, utteranceId) =>
+                  void handleSelectMeeting(id, atMs, panel === 'bookmarks', utteranceId)
+                }
+              >
+                <SummaryPanel
+                  meeting={activeMeeting}
+                  selectedTemplateId={selectedTemplateId}
+                  streamingText={streamingSummary}
+                  isGenerating={Boolean(activeSummaryReqId)}
+                  summaryError={summaryError}
+                  hasCustomPrompt={Boolean(settings.customPrompt.trim())}
+                  onSelectTemplate={setSelectedTemplateId}
+                  onGenerate={handleGenerateSummary}
+                  onCancel={handleCancelSummary}
+                  onDeleteSummary={handleDeleteSummary}
+                  onOpenSettings={() => setSettingsModal({ open: true, tab: 'llm' })}
+                />
+              </LibraryPanel>
+            </>
+          )}
         </>
       )}
-
+      {taskDraft && (
+        <TaskEditor
+          draft={taskDraft}
+          meetings={meetings}
+          projects={board.projects}
+          owners={board.owners}
+          save={saveDraft}
+          close={() => setTaskDraft(null)}
+        />
+      )}
       {settingsModal.open && (
         <SettingsModal
           settings={settings}

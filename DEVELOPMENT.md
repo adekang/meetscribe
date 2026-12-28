@@ -5,6 +5,7 @@
 ```powershell
 pnpm install --frozen-lockfile
 pnpm typecheck
+pnpm test:tasks
 pnpm build
 cargo test --manifest-path src-tauri/Cargo.toml
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
@@ -31,6 +32,12 @@ python tests/tray_smoke.py --demo
 ```
 
 隔离测试完成后，请确认当前终端没有设置 `TAURI_CONFIG`。
+
+## 待办与兼容性
+
+会议待办继续使用原有会议 JSON。列表接口在读取会议索引时同时返回待办，打开待办中心不再扫描第二次。独立任务存储在同一数据目录下的 `personal-todos.json`，由 Rust 在进程内加锁并通过临时文件替换写入，读取失败时拒绝覆盖。旧记录的优先级默认是 `none`，未设置完成时间时不推测时间。
+
+`pnpm test:tasks` 覆盖时间边界、排序、组合筛选和来源。桌面测试还会验证在没有会议时创建个人待办、会议移入回收站与恢复、跨页跳转、编辑和取消。所有桌面测试只使用隔离 QA 配置及模拟数据。
 
 ## 界面样式
 
@@ -77,13 +84,13 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml --test signed_release v
 
 ## 在线更新回归
 
-运行普通桌面测试建立隔离配置后，可额外构建一个版本号为 1.5.0 的测试客户端，与 1.5.1 的测试客户端分别检查线上版本。测试客户端禁用最终安装，只验证在线读取、下载与验签、安装确认和录音中拦截。此处只在隔离测试中覆盖旧版版本号。后续可通过环境变量 MEETSCRIBE_PREVIOUS_VERSION 指定其他旧版。
+运行普通桌面测试建立隔离配置后，可额外构建一个版本号为 1.5.1 的测试客户端，与 1.6.0 的测试客户端分别检查线上版本。测试客户端禁用最终安装，只验证在线读取、下载与验签、安装确认和录音中拦截。此处只在隔离测试中覆盖旧版版本号。后续可通过环境变量 MEETSCRIBE_PREVIOUS_VERSION 指定其他旧版。
 
 ```powershell
-$env:TAURI_CONFIG = '{"identifier":"com.meetscribe.qa140","productName":"MeetScribe QA","version":"1.5.0"}'
+$env:TAURI_CONFIG = '{"identifier":"com.meetscribe.qa140","productName":"MeetScribe QA","version":"1.5.1"}'
 try {
   cargo build --manifest-path src-tauri/Cargo.toml --features tauri/custom-protocol
-  Copy-Item -LiteralPath src-tauri/target/debug/meetscribe.exe -Destination src-tauri/target/qa/update-from-1.5.0.exe
+  Copy-Item -LiteralPath src-tauri/target/debug/meetscribe.exe -Destination src-tauri/target/qa/update-from-1.5.1.exe
   $env:TAURI_CONFIG = '{"identifier":"com.meetscribe.qa140","productName":"MeetScribe QA"}'
   cargo build --manifest-path src-tauri/Cargo.toml --features tauri/custom-protocol
 } finally { Remove-Item Env:TAURI_CONFIG }

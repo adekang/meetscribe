@@ -115,6 +115,7 @@ export interface MeetingListItem {
   summaryCount: number;
   project: string;
   todoCount: number;
+  todos: Todo[];
   recordingMode: RecordingMode;
 }
 
@@ -183,6 +184,7 @@ export interface Bookmark {
   atMs: number;
   label: string;
 }
+export type Priority = 'none' | 'low' | 'medium' | 'high';
 export interface Todo {
   id: string;
   text: string;
@@ -190,11 +192,16 @@ export interface Todo {
   dueDate: string;
   done: boolean;
   atMs: number | null;
+  priority: Priority;
+  sourceUtteranceId: string | null;
+  completedAt: number | null;
 }
-export interface Task extends Todo {
-  meetingId: string;
-  meetingTitle: string;
+export interface PersonalTodo extends Todo {
   project: string;
+}
+export interface Task extends PersonalTodo {
+  meetingId: string | null;
+  meetingTitle: string;
 }
 export interface SearchHit {
   id: string;
@@ -210,6 +217,7 @@ export interface Seek {
   id: string;
   atMs: number;
   play: boolean;
+  utteranceId?: string | null;
 }
 
 export interface UpdateStatus {

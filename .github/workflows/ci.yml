@@ -29,6 +29,8 @@ jobs:
         run: pnpm typecheck
       - name: Build frontend
         run: pnpm build
+      - name: Test task dates, filters and meeting sources
+        run: node --test tests/tasks.test.mjs
       - name: Test packaging and publication guards
         shell: pwsh
         run: |

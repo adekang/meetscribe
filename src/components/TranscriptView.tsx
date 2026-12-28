@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDown,
   BookmarkPlus,
+  ListPlus,
   Pause,
   FileUp,
   WandSparkles,
@@ -46,6 +47,7 @@ interface TranscriptViewProps {
   onTranscribe: () => void;
   onPause: () => void;
   onMark: (atMs?: number, label?: string) => void;
+  onTask: (utterance: TranscriptUtterance) => void;
   onUpdate: (meeting: MeetingRecord) => void;
   notify: (message: string) => void;
   meeting: MeetingRecord | null;
@@ -149,6 +151,7 @@ export const TranscriptView: React.FC<TranscriptViewProps> = ({
   onImport,
   onTranscribe,
   onMark,
+  onTask,
   onPause,
   onUpdate,
   notify,
@@ -223,7 +226,8 @@ export const TranscriptView: React.FC<TranscriptViewProps> = ({
     setSearchQuery('');
     setPosition(seek.atMs);
     setLocalSeek(seek);
-  }, [seek]);
+    if (isBusy) setIsUserScrolledUp(true);
+  }, [seek, meeting?.id]);
   async function generateTitle() {
     if (!meeting) return;
     setNaming(true);
@@ -282,7 +286,13 @@ export const TranscriptView: React.FC<TranscriptViewProps> = ({
   }, [allUtterances, searchQuery, speakerFilter, meeting?.speakerNames]);
 
   const selectedId = useMemo(() => {
-    if (position < 0 || isBusy || !filteredUtterances.length) return null;
+    if (position < 0 || !filteredUtterances.length) return null;
+    if (
+      localSeek?.utteranceId &&
+      position === localSeek.atMs &&
+      filteredUtterances.some((u) => u.id === localSeek.utteranceId)
+    )
+      return localSeek.utteranceId;
     let left = 0,
       right = filteredUtterances.length;
     while (left < right) {
@@ -291,7 +301,7 @@ export const TranscriptView: React.FC<TranscriptViewProps> = ({
       else right = mid;
     }
     return filteredUtterances[Math.max(0, left - 1)].id;
-  }, [position, filteredUtterances, isBusy]);
+  }, [position, filteredUtterances, localSeek]);
   useEffect(() => {
     if (selectedId && (autoScroll || localSeek?.atMs === position))
       scrollContainerRef.current
@@ -820,6 +830,14 @@ export const TranscriptView: React.FC<TranscriptViewProps> = ({
 
                       {u.isFinal && !isEditingThis && (
                         <div className="utt-actions ml-auto inline-flex items-center gap-0.5 opacity-0 transition-opacity group-focus-within/line:opacity-100 group-hover/line:opacity-100 [@media(hover:none)]:opacity-100">
+                          <button
+                            className="icon-btn-xs"
+                            aria-label="转为待办"
+                            title="转为待办"
+                            onClick={() => onTask(u)}
+                          >
+                            <ListPlus size={16} />
+                          </button>
                           <button
                             className="icon-btn-xs"
                             title="标记这句话"

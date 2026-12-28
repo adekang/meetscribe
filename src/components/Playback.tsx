@@ -135,7 +135,7 @@ export function Playback({ meeting, seek, onPosition, onMark }: Props) {
               onClick={() => onMark(position)}
             >
               <BookmarkPlus size={16} />
-              重点
+              标记重点
             </button>
           </div>
         </>

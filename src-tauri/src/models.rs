@@ -248,6 +248,27 @@ pub struct Bookmark {
     pub label: String,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Priority {
+    #[default]
+    None,
+    Low,
+    Medium,
+    High,
+}
+
+impl Priority {
+    pub fn label(self) -> Option<&'static str> {
+        match self {
+            Self::None => None,
+            Self::Low => Some("低"),
+            Self::Medium => Some("中"),
+            Self::High => Some("高"),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Todo {
@@ -257,6 +278,18 @@ pub struct Todo {
     pub due_date: String,
     pub done: bool,
     pub at_ms: Option<u64>,
+    pub priority: Priority,
+    pub source_utterance_id: Option<String>,
+    pub completed_at: Option<i64>,
+}
+
+/// A standalone task has its own project. Meeting tasks always inherit theirs.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonalTodo {
+    pub project: String,
+    #[serde(flatten)]
+    pub todo: Todo,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -296,6 +329,7 @@ pub struct MeetingListItem {
     pub recording_mode: String,
     pub project: String,
     pub todo_count: usize,
+    pub todos: Vec<Todo>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

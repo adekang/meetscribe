@@ -94,4 +94,7 @@
   .pane-resizer.active::after {
     @apply w-0.5 bg-brand;
   }
+  .nav-link {
+    @apply flex min-h-10 w-full items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium text-secondary hover:bg-hover aria-[current=page]:bg-brand-soft aria-[current=page]:font-semibold aria-[current=page]:text-brand-fg;
+  }
 }

@@ -1,6 +1,6 @@
 {
   "name": "meetscribe",
-  "version": "1.5.1",
+  "version": "1.6.0",
   "description": "Windows 实时会议逐字稿、多说话人区分与 AI 会议纪要桌面应用（Tauri v2 + 阿里云通义听悟 + OpenAI 兼容大模型）",
   "private": true,
   "license": "GPL-3.0-only",
@@ -8,6 +8,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "test:tasks": "node --test tests/tasks.test.mjs",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
     "tauri": "tauri",

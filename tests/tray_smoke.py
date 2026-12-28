@@ -31,12 +31,14 @@ if settings.exists():
         or prefs.get("autoStart")
     ):
         raise RuntimeError("Use a QA profile with only minimizeToTray enabled")
-if any(
-    p.info["name"].lower() == "meetscribe.exe"
-    for p in psutil.process_iter(["name"])
-    if p.info["name"]
-):
-    raise RuntimeError("Close other instances before testing")
+# The installed app uses a different single-instance lock. Only refuse
+# an existing QA instance, and only ever drive windows owned by our child.
+for process in psutil.process_iter(["name", "exe"]):
+    if (process.info["name"] or "").lower() != EXE.name.lower():
+        continue
+    path = process.info["exe"]
+    if not path or Path(path).resolve() == EXE.resolve():
+        raise RuntimeError("Close other QA instances before testing")
 
 user = ct.WinDLL("user32", use_last_error=True)
 callback_type = ct.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)

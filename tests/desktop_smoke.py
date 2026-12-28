@@ -27,6 +27,7 @@ if QA.exists():
         raise RuntimeError("Existing directory is not owned by QA")
 QA.mkdir(exist_ok=True)
 (QA / "smoke-test").touch()
+(QA / "personal-todos.json").unlink(missing_ok=True)
 for folder in ["meetings", "trash", "recordings"]:
     (QA / folder).mkdir(exist_ok=True)
     for file in (QA / folder).glob("mtg-*"):
@@ -354,6 +355,12 @@ try:
                 invoke("get_recording_status")["startedAtMs"] == paused["startedAtMs"]
             )
             snap("paused")
+            page.locator(".nav-action").click()
+            expect(page.locator(".task-center")).to_be_visible()
+            page.locator(".task-center .task-link").first.click()
+            expect(page.locator(".task-center")).to_be_visible()
+            assert invoke("get_recording_status")["state"] == "paused"
+            click("已暂停 · 返回会议")
             click("继续")
             page.wait_for_selector("text=暂停")
             click("停止")
@@ -381,7 +388,10 @@ try:
             click("恢复")
             expect(page.locator(".meeting-item")).to_have_count(2)
             page.locator(".nav-action").click()
+            expect(page.locator(".task-center")).to_be_visible()
+            page.locator('[data-group="completed"] button[aria-expanded]').click()
             expect(page.locator(".task-line")).to_have_count(2)
+            click("会议记录")
             rec = invoke("import_media", {"path": str(OUT / "import-test.wav")})
             assert rec["durationMs"] == 4000 and len(rec["gaps"]) == 1
             page.get_by_text("import-test", exact=True).first.click()
@@ -401,6 +411,9 @@ try:
             page.get_by_label("筛选项目").select_option(label="全部项目")
             expect(page.locator(".meeting-item")).to_have_count(4)
             print("PASS: project filters and empty state", flush=True)
+            from task_center_smoke import exercise_task_center
+
+            exercise_task_center(page, mid, invoke, snap)
         except Exception:
             snap("failure")
             print(page.locator("body").inner_text()[:640], flush=True)

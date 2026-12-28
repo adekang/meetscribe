@@ -1,5 +1,5 @@
 use crate::models::{
-    AppSettings, AudioFiles, Bookmark, MeetingListItem, MeetingRecord, SummaryEntry,
+    AppSettings, AudioFiles, Bookmark, MeetingListItem, MeetingRecord, PersonalTodo, SummaryEntry,
     TranscriptUtterance, TranscriptionGap,
 };
 use chrono::{Local, TimeZone};
@@ -49,6 +49,7 @@ pub struct MeetingStore {
     pub meetings_dir: PathBuf,
     pub recordings_dir: PathBuf,
     trash_dir: PathBuf,
+    personal_path: PathBuf,
     io_lock: Mutex<()>,
 }
 
@@ -63,8 +64,49 @@ impl MeetingStore {
             meetings_dir,
             recordings_dir,
             trash_dir,
+            personal_path: base_dir.join("personal-todos.json"),
             io_lock: Mutex::new(()),
         }
+    }
+
+    fn read_personal_locked(&self) -> Result<Vec<PersonalTodo>, String> {
+        match fs::read(&self.personal_path) {
+            Ok(raw) => {
+                let items: Vec<PersonalTodo> = serde_json::from_slice(&raw).map_err(|_| {
+                    "个人待办文件无法解析，已保留原文件。请检查 personal-todos.json"
+                })?;
+                let mut ids = std::collections::HashSet::new();
+                if items.iter().any(|item| {
+                    item.todo.id.trim().is_empty()
+                        || item.todo.text.trim().is_empty()
+                        || !ids.insert(&item.todo.id)
+                }) {
+                    return Err("个人待办文件中有无效或重复记录，已保留原文件".into());
+                }
+                Ok(items)
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+            Err(e) => Err(format!("读取个人待办失败：{e}")),
+        }
+    }
+
+    pub fn personal_todos(&self) -> Result<Vec<PersonalTodo>, String> {
+        let _guard = self.io_lock.lock().unwrap();
+        self.read_personal_locked()
+    }
+
+    pub fn edit_personal(
+        &self,
+        edit: impl FnOnce(&mut Vec<PersonalTodo>) -> Result<(), String>,
+    ) -> Result<Vec<PersonalTodo>, String> {
+        let _guard = self.io_lock.lock().unwrap();
+        let mut items = self.read_personal_locked()?;
+        edit(&mut items)?;
+        let raw = serde_json::to_vec_pretty(&items).map_err(|e| e.to_string())?;
+        let temp = self.personal_path.with_extension("json.tmp");
+        fs::write(&temp, raw).map_err(|e| format!("写入个人待办失败：{e}"))?;
+        fs::rename(&temp, &self.personal_path).map_err(|e| format!("保存个人待办失败：{e}"))?;
+        Ok(items)
     }
 
     pub fn resolve_recordings_dir(&self, custom_dir: &str) -> PathBuf {
@@ -515,6 +557,7 @@ fn list_in(dir: &Path) -> Vec<MeetingListItem> {
             recording_mode: m.recording_mode,
             project: m.project,
             todo_count: m.todos.iter().filter(|t| !t.done).count(),
+            todos: m.todos,
         })
     });
     items.sort_by_key(|m| std::cmp::Reverse(m.created_at));
@@ -621,6 +664,9 @@ pub fn export_meeting_markdown(meeting: &MeetingRecord) -> String {
                 if t.done { "x" } else { " " },
                 t.text
             ));
+            if let Some(label) = t.priority.label() {
+                out.push_str(&format!(" · {label}优先级"));
+            }
             if !t.owner.is_empty() {
                 out.push_str(&format!(" · {}", t.owner));
             }
@@ -925,6 +971,7 @@ mod archive_tests {
                 m.project = "科研组".into();
                 m.todos.push(Todo {
                     text: "测试指标".into(),
+                    priority: crate::models::Priority::High,
                     owner: "我".into(),
                     at_ms: Some(1200),
                     ..Default::default()
@@ -934,7 +981,12 @@ mod archive_tests {
             .unwrap();
         assert_eq!(saved.bookmarks.len(), 2);
         assert_eq!(store.list()[0].todo_count, 1);
+        assert_eq!(
+            store.list()[0].todos[0].priority,
+            crate::models::Priority::High
+        );
         let md = export_meeting_markdown(&saved);
+        assert!(md.contains("高优先级"));
         for value in ["科研组", "- [ ] 测试指标", "[00:01]", "注意检查", "稍后"] {
             assert!(md.contains(value), "{value}");
         }
